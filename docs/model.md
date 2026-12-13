@@ -57,6 +57,7 @@ A station's job can be broken into **work elements**: a time, a type (value-adde
 - **Applying a balance** keeps the line's stations in order, with their names, IDs, resources and time studies. Each station's cycle time becomes its new work content, rounded to 0.1 s. Extra stations are added as needed, and stations left empty are removed. The confirm dialog lists every change and the capacity effect.
 - **Element times are single-operator times.** Stations with parallel resources keep their resources, so capacity still divides cycle time by resources.
 - **Cycle time and work content can disagree.** For example, an element time is edited, or a cycle time comes from a time study. The view flags the gap, and _Use work content as cycle times_ resolves it. Capacity Analysis always uses the cycle times.
+- **Moving one element** (dragging a Yamazumi block) is refused if it would put work before one of its predecessors, or strand a successor at an earlier station. A station whose cycle time equalled its work content before the move is updated to its new work content, so capacity responds at once; cycle times that came from elsewhere (e.g. a time study) are left alone, and the mismatch banner reports the difference.
 - An element longer than the limit can't be balanced. The message says to split it or add a parallel resource.
 - Work elements are kept in scenario snapshots. Like time studies, they are left out of share links.
 

@@ -74,12 +74,15 @@ test('a new study: pasted readings, rejected text, rating, and persistence', asy
   await expect(station(page, 'Prep')).toContainText('ST 68.8 s');
 });
 
-test('removing a study asks first and keeps the cycle time', async ({ page }) => {
+test('removing a study keeps the cycle time and can be undone', async ({ page }) => {
   await station(page, 'Inspection').click();
   await page.getByRole('button', { name: 'Remove study' }).click();
-  await expect(page.getByRole('alertdialog')).toContainText('All 10 readings for Inspection will be deleted');
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Remove study' }).click();
+  await expect(page.locator('.toast')).toContainText("Removed Inspection's time study (10 readings).");
   await expect(page.getByRole('button', { name: 'Start a time study' })).toBeVisible();
   await expect(station(page, 'Inspection')).toContainText('No study');
   await expect(station(page, 'Inspection')).toContainText('Cycle 72 s');
+
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(station(page, 'Inspection')).toContainText('ST 72 s');
+  await expect(page.locator('.toast')).toContainText('Undid: Remove Inspection time study');
 });

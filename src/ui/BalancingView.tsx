@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   applyAssignment,
+  moveElement,
+  moveViolation,
   assignmentIssues,
   balanceMetrics,
   nextElementId,
@@ -19,19 +21,23 @@ import type { LineConfig } from '../engine/types';
 import { Kpi } from './Analysis';
 import { NumberField } from './fields';
 import { useFeedback } from './feedback';
+import { useUndo } from './undo';
+import { AnimatedNumber } from './motion';
+import type { ChangeOptions } from '../store';
 import { YamazumiChart } from './YamazumiChart';
 import { TYPE_FILL } from './workTypeColors';
 
 interface Props {
   line: LineConfig;
-  onLineChange: (line: LineConfig) => void;
+  onLineChange: (line: LineConfig, opts?: ChangeOptions) => void;
 }
 
 const pct = (v: number) => `${n(v * 100, 1)}%`;
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
 export function BalancingView({ line, onLineChange }: Props) {
-  const { confirm, toast } = useFeedback();
+  const { toast } = useFeedback();
+  const undo = useUndo();
   const analysis = analyzeLine(line);
   const takt = analysis.taktSec;
   const [limitOverride, setLimitOverride] = useState<number | null>(null);
@@ -90,34 +96,14 @@ export function BalancingView({ line, onLineChange }: Props) {
   const scaleMaxSec = Math.max(...loads.map((l) => l.workSec), ...(proposedLoads ?? []).map((l) => l.workSec));
   const heaviest = loads.reduce((a, b) => (b.workSec > a.workSec ? b : a), loads[0]);
 
-  const applyProposal = async () => {
+  const applyProposal = () => {
     if (!applied || !proposedAnalysis) return;
-    const ok = await confirm({
-      title: 'Apply this balance to the line?',
-      message: (
-        <>
-          <p>Work elements move to their proposed stations, and each station's cycle time becomes its work content:</p>
-          <ul className="small">
-            {applied.cycleChanges.map((c) => (
-              <li key={c.name}>
-                {c.name}: {c.from === null ? 'new station' : `${n(c.from, 1)} s`} → {n(c.to, 1)} s
-              </li>
-            ))}
-            {applied.removed.map((r) => (
-              <li key={r}>Remove {r} (no work left)</li>
-            ))}
-          </ul>
-          <p>
-            Line capacity: {analysis.lineCapacityUnits ?? '—'} → <strong>{proposedAnalysis.lineCapacityUnits} units per shift</strong>. Save
-            a scenario first if you want to keep the current balance for comparison.
-          </p>
-        </>
-      ),
-      confirmLabel: 'Apply balance',
-    });
-    if (!ok) return;
-    onLineChange(applied.line);
-    toast(`Line rebalanced: ${proposedAnalysis.lineCapacityUnits} units per shift across ${applied.line.stations.length} stations.`);
+    onLineChange(applied.line, { label: 'Apply balance' });
+    toast(
+      `Line rebalanced: ${analysis.lineCapacityUnits ?? '—'} → ${proposedAnalysis.lineCapacityUnits} units per shift across ${applied.line.stations.length} stations.`,
+      'success',
+      { label: 'Undo', onClick: undo },
+    );
   };
 
   return (
@@ -181,14 +167,17 @@ export function BalancingView({ line, onLineChange }: Props) {
             <button
               className="btn"
               onClick={() => {
-                onLineChange({
-                  ...line,
-                  stations: line.stations.map((s) => {
-                    const l = loads.find((x) => x.stationId === s.id)!;
-                    return l.workSec > 0 ? { ...s, cycleTimeSec: round1(l.workSec) } : s;
-                  }),
-                });
-                toast('Cycle times updated to match the assigned work.');
+                onLineChange(
+                  {
+                    ...line,
+                    stations: line.stations.map((s) => {
+                      const l = loads.find((x) => x.stationId === s.id)!;
+                      return l.workSec > 0 ? { ...s, cycleTimeSec: round1(l.workSec) } : s;
+                    }),
+                  },
+                  { label: 'Use work content as cycle times' },
+                );
+                toast('Cycle times updated to match the assigned work.', 'success', { label: 'Undo', onClick: undo });
               }}
             >
               Use work content as cycle times
@@ -200,7 +189,28 @@ export function BalancingView({ line, onLineChange }: Props) {
 
       <div className="balance-compare">
         <section className="panel">
-          <YamazumiChart loads={loads} limitSec={limit} limitLabel={limitLabel} title="Current balance" scaleMaxSec={scaleMaxSec} />
+          <YamazumiChart
+            loads={loads}
+            limitSec={limit}
+            limitLabel={limitLabel}
+            title="Current balance — drag blocks between stations"
+            scaleMaxSec={scaleMaxSec}
+            editing={{
+              check: (id, to) => moveViolation(elements, line.stations, id, to),
+              onMove: (id, to) => {
+                const el = elements.find((e) => e.id === id)!;
+                const toName = line.stations.find((s) => s.id === to)?.name ?? 'station';
+                const next = moveElement(line, id, to);
+                onLineChange(next, { label: `Move ${id} to ${toName}` });
+                const cap = analyzeLine(next).lineCapacityUnits;
+                toast(`Moved ${id} (${el.name}) to ${toName}. Line capacity: ${cap ?? '—'} units per shift.`, 'success', {
+                  label: 'Undo',
+                  onClick: undo,
+                });
+              },
+              onBlocked: (msg) => toast(`Can't move there: ${msg}`, 'error'),
+            }}
+          />
         </section>
         <section className="panel">
           {proposal && !proposal.ok && (
@@ -265,7 +275,7 @@ export function BalancingView({ line, onLineChange }: Props) {
                   {sameAsCurrent ? 'Already applied' : 'Apply proposal to line'}
                 </button>
                 <span className="small muted">
-                  Stations keep their names and IDs in order; their cycle times become their new work content.
+                  Stations keep their names and IDs in order; their cycle times become their new work content. You can undo it.
                 </span>
               </div>
             </>
@@ -452,8 +462,18 @@ function BalanceKpis({ m, limitLabel }: { m: BalanceMetrics; limitLabel: string 
         sub={`VA ${n(m.byType.VA, 1)} · NNVA ${n(m.byType.NNVA, 1)} · NVA ${n(m.byType.NVA, 1)} s`}
       />
       <Kpi label="Theoretical min. stations" value={`${m.minStations}`} sub={`using ${m.stationsUsed} now`} trace={minTrace} />
-      <Kpi label="Balance efficiency" value={pct(m.efficiency)} sub={`Balance delay ${pct(m.balanceDelay)}`} trace={effTrace} />
-      <Kpi label="Smoothness index" value={n(m.smoothnessIndex, 1)} sub="0 = perfectly even" trace={siTrace} />
+      <Kpi
+        label="Balance efficiency"
+        value={<AnimatedNumber value={m.efficiency} format={pct} />}
+        sub={`Balance delay ${pct(m.balanceDelay)}`}
+        trace={effTrace}
+      />
+      <Kpi
+        label="Smoothness index"
+        value={<AnimatedNumber value={m.smoothnessIndex} format={(v) => n(v, 1)} />}
+        sub="0 = perfectly even"
+        trace={siTrace}
+      />
     </div>
   );
 }

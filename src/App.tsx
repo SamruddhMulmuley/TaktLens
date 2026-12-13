@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { analyzeLine, cloneLine, diffLines } from './engine/capacity';
 import { decodeScenario, tokenFromHash } from './engine/share';
 import type { LineConfig, Scenario } from './engine/types';
@@ -11,8 +11,49 @@ import { ScenariosView } from './ui/Scenarios';
 import { TimeStudyView } from './ui/TimeStudyView';
 import { BalancingView } from './ui/BalancingView';
 import { useFeedback } from './ui/feedback';
+import { UndoContext } from './ui/undo';
+import { AnimatedNumber } from './ui/motion';
+import { ShortcutsDialog } from './ui/Shortcuts';
+import { KeyboardIcon, RedoIcon, UndoIcon } from './ui/icons';
+import { Tour, type TourStep } from './ui/Tour';
 
 type View = 'setup' | 'study' | 'balance' | 'analysis' | 'scenarios';
+
+const TOUR_KEY = 'taktlens.tour.v1';
+
+const TOUR_STEPS: TourStep[] = [
+  {
+    anchor: '.line-status',
+    title: 'The gap',
+    body: 'Line 2 has to make 360 units a shift. Right now it makes 300, so it is 60 short. TaktLens finds out why.',
+  },
+  {
+    anchor: '.analysis-main .chart',
+    title: 'Find the bottleneck',
+    body: 'The red bar is the constraint. Drag it down to the takt line (or focus it and press ↓) and watch where the ◆ constraint goes next.',
+  },
+  {
+    anchor: '[role=tab]:nth-of-type(3)',
+    title: 'Or rebalance the work',
+    body: 'Line Balancing moves work elements between stations without breaking their order. In this demo that alone meets demand, with no new equipment.',
+  },
+  {
+    anchor: '.history-btns',
+    title: 'Experiment freely',
+    body: 'Every change can be undone (⌘Z / Ctrl+Z). Press ? for keyboard shortcuts.',
+  },
+];
+
+/** Show the tour on a first visit, never to automated browsers (tests, screenshots) unless ?tour is in the URL. */
+function shouldStartTour(): boolean {
+  if (new URLSearchParams(window.location.search).has('tour')) return true;
+  if (navigator.webdriver) return false;
+  try {
+    return !localStorage.getItem(TOUR_KEY);
+  } catch {
+    return false;
+  }
+}
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'setup', label: '1 · Line Setup' },
@@ -23,10 +64,35 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 export default function App() {
-  const { state, setLine, saveScenario, deleteScenario, resetToDemo, setPath } = useAppState();
-  const [view, setView] = useState<View>('analysis');
+  const { state, setLine, saveScenario, deleteScenario, resetToDemo, setPath, undo, redo, canUndo, canRedo, undoLabel, redoLabel } =
+    useAppState();
+  const [view, setViewState] = useState<View>('analysis');
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const [touring, setTouring] = useState(shouldStartTour);
+
+  // Each tab remembers where you'd scrolled to.
+  const scrollByView = useRef<Partial<Record<View, number>>>({});
+  const restoreScroll = useRef<number | null>(null);
+  const setView = useCallback((v: View) => {
+    setViewState((cur) => {
+      if (cur !== v) {
+        scrollByView.current[cur] = window.scrollY;
+        restoreScroll.current = scrollByView.current[v] ?? 0;
+      }
+      return v;
+    });
+  }, []);
+  useLayoutEffect(() => {
+    if (restoreScroll.current === null) return;
+    window.scrollTo(0, restoreScroll.current);
+    restoreScroll.current = null;
+  }, [view]);
+
+  // Sliding underline under the active tab.
+  const tabRefs = useRef<Partial<Record<View, HTMLButtonElement | null>>>({});
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
   const [resetCount, setResetCount] = useState(0);
-  const { confirm, toast } = useFeedback();
+  const { toast, clearActionToasts } = useFeedback();
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [focusScenarioId, setFocusScenarioId] = useState<string | null>(null);
   const [incoming, setIncoming] = useState<Scenario | null>(null);
@@ -51,7 +117,83 @@ export default function App() {
     openFromHash();
     window.addEventListener('hashchange', openFromHash);
     return () => window.removeEventListener('hashchange', openFromHash);
-  }, [toast]);
+  }, [toast, setView]);
+
+  /** Undo/redo, with a toast naming what changed. Saved scenario drafts are reloaded from the restored state. */
+  const historyStep = useCallback(
+    (dir: 'undo' | 'redo') => {
+      const label = dir === 'undo' ? undo() : redo();
+      if (label === null) return;
+      clearActionToasts();
+      setScenarioViewKey((k) => k + 1);
+      toast(`${dir === 'undo' ? 'Undid' : 'Redid'}: ${label}`, 'info');
+    },
+    [undo, redo, toast, clearActionToasts],
+  );
+
+  // ⌘Z / Ctrl+Z undo, ⇧⌘Z / Ctrl+Y redo. Text fields keep their own native undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const typing = t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable;
+      if (document.querySelector('[role=alertdialog], [role=dialog]')) return;
+      // Plain keys: 1–5 switch tabs, ? shows shortcuts. Never while typing.
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !typing) {
+        const i = Number(e.key) - 1;
+        if (Number.isInteger(i) && i >= 0 && i < VIEWS.length) {
+          e.preventDefault();
+          setView(VIEWS[i].id);
+          return;
+        }
+        if (e.key === '?') {
+          e.preventDefault();
+          setShowShortcuts(true);
+          return;
+        }
+      }
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+      if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'text')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        historyStep('undo');
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        historyStep('redo');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [historyStep, setView]);
+
+  const closeShortcuts = useCallback(() => setShowShortcuts(false), []);
+  const endTour = useCallback(() => {
+    setTouring(false);
+    try {
+      localStorage.setItem(TOUR_KEY, 'seen');
+    } catch {
+      // Private mode: the tour may show again next visit; harmless.
+    }
+  }, []);
+  const startTour = () => {
+    setView('analysis');
+    window.scrollTo(0, 0);
+    setTouring(true);
+  };
+
+  // Measure the active tab for the sliding underline; re-measure on resize and when the count badge changes.
+  const scenarioCount = state.scenarios.length;
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = tabRefs.current[view];
+      if (el) setIndicator({ left: el.offsetLeft, width: el.offsetWidth });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [view, scenarioCount]);
+
+  const undoNow = useCallback(() => historyStep('undo'), [historyStep]);
 
   const saveWhatIf = (whatIfLine: LineConfig) => {
     const changes = diffLines(state.line, whatIfLine);
@@ -77,114 +219,167 @@ export default function App() {
   const analysis = useMemo(() => analyzeLine(state.line), [state.line]);
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="logo" aria-hidden>
-            ◇
-          </span>
-          <div>
-            <div className="brand-name">TaktLens</div>
-            <div className="brand-sub">Line capacity &amp; bottleneck planner</div>
-          </div>
-        </div>
-        <div className="line-status" aria-live="polite">
-          <span className="line-name">{state.line.name || 'Untitled line'}</span>
-          {analysis.valid && analysis.lineCapacityUnits !== null ? (
-            <span className={analysis.gapStatus === 'shortfall' ? 'status-critical' : 'status-good'}>
-              {n(analysis.lineCapacityUnits, 0)} / {n(state.line.demandUnits, 0)} units ·{' '}
-              {analysis.gapStatus === 'shortfall'
-                ? `${n(-analysis.demandGap!, 0)} short`
-                : analysis.gapStatus === 'spare'
-                  ? `${analysis.demandGap} spare`
-                  : 'meets demand'}
+    <UndoContext.Provider value={undoNow}>
+      <div className="app">
+        <header className="topbar">
+          <div className="brand">
+            <span className="logo" aria-hidden>
+              ◇
             </span>
-          ) : (
-            <span className="muted">{analysis.valid ? 'No stations' : 'Inputs need attention'}</span>
-          )}
-        </div>
-        <button
-          className="btn"
-          onClick={async () => {
-            const ok = await confirm({
-              title: 'Reset to the demo?',
-              message:
-                'This restores the demo line and its three demo scenarios. Your current line and any saved scenarios will be replaced.',
-              confirmLabel: 'Reset to demo',
-              danger: true,
-            });
-            if (ok) {
-              resetToDemo();
-              setResetCount((c) => c + 1);
-              setOverrides({});
-              setIncoming(null);
-              setFocusScenarioId(null);
-              toast('Demo line and scenarios restored.');
-            }
-          }}
-        >
-          ↺ Reset to demo
-        </button>
-      </header>
-
-      <nav className="tabs" role="tablist">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            role="tab"
-            aria-selected={view === v.id}
-            className={view === v.id ? 'tab active' : 'tab'}
-            onClick={() => setView(v.id)}
-          >
-            {v.label}
-            {v.id === 'scenarios' && state.scenarios.length > 0 && <span className="count">{state.scenarios.length}</span>}
-          </button>
-        ))}
-      </nav>
-
-      <main className="content">
-        {view === 'setup' && (
-          <div className="setup-layout">
-            <LineEditor line={state.line} onChange={setLine} issues={analysis.issues} />
-            <CsvImport
-              stations={state.line.stations}
-              onApply={(stations, summary) => {
-                setLine({ ...state.line, stations });
-                toast(summary);
-              }}
-            />
+            <div>
+              <div className="brand-name">TaktLens</div>
+              <div className="brand-sub">Line capacity &amp; bottleneck planner</div>
+            </div>
           </div>
-        )}
-        {view === 'study' && <TimeStudyView key={resetCount} line={state.line} onLineChange={setLine} />}
-        {view === 'balance' && <BalancingView key={resetCount} line={state.line} onLineChange={setLine} />}
-        {view === 'analysis' && (
-          <AnalysisView
-            line={state.line}
-            analysis={analysis}
-            overrides={overrides}
-            onOverridesChange={setOverrides}
-            onSaveWhatIf={saveWhatIf}
-          />
-        )}
-        {view === 'scenarios' && (
-          <ScenariosView
-            key={`${resetCount}-${scenarioViewKey}`}
-            line={state.line}
-            scenarios={state.scenarios}
-            onSave={(sc) => {
-              saveScenario(sc);
-              if (incoming?.id === sc.id) setIncoming(null);
-              setFocusScenarioId(sc.id);
-            }}
-            onDelete={deleteScenario}
-            path={state.path}
-            onPathChange={setPath}
-            initialId={focusScenarioId}
-            incoming={incoming}
-          />
-        )}
-      </main>
-      <footer className="footer small muted">Deterministic steady-state model · data stored only in this browser (localStorage)</footer>
-    </div>
+          <div className="line-status" aria-live="polite">
+            <span className="line-name">{state.line.name || 'Untitled line'}</span>
+            {analysis.valid && analysis.lineCapacityUnits !== null ? (
+              <span className={analysis.gapStatus === 'shortfall' ? 'status-critical' : 'status-good'}>
+                <AnimatedNumber value={analysis.lineCapacityUnits} format={(v) => n(Math.round(v), 0)} /> / {n(state.line.demandUnits, 0)}{' '}
+                units ·{' '}
+                {analysis.gapStatus === 'shortfall' ? (
+                  <AnimatedNumber value={-analysis.demandGap!} format={(v) => `${n(Math.round(v), 0)} short`} />
+                ) : analysis.gapStatus === 'spare' ? (
+                  <AnimatedNumber value={analysis.demandGap!} format={(v) => `${n(Math.round(v), 0)} spare`} />
+                ) : (
+                  'meets demand'
+                )}
+              </span>
+            ) : (
+              <span className="muted">{analysis.valid ? 'No stations' : 'Inputs need attention'}</span>
+            )}
+          </div>
+          <div className="topbar-actions">
+            <button
+              className="btn icon-only"
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              onClick={() => setShowShortcuts(true)}
+            >
+              <KeyboardIcon />
+            </button>
+            <div className="history-btns">
+              <button
+                className="btn"
+                aria-label={undoLabel ? `Undo: ${undoLabel}` : 'Undo'}
+                title={undoLabel ? `Undo: ${undoLabel} (⌘Z)` : 'Nothing to undo'}
+                disabled={!canUndo}
+                onClick={() => historyStep('undo')}
+              >
+                <UndoIcon />
+              </button>
+              <button
+                className="btn"
+                aria-label={redoLabel ? `Redo: ${redoLabel}` : 'Redo'}
+                title={redoLabel ? `Redo: ${redoLabel} (⇧⌘Z)` : 'Nothing to redo'}
+                disabled={!canRedo}
+                onClick={() => historyStep('redo')}
+              >
+                <RedoIcon />
+              </button>
+            </div>
+            <button
+              className="btn"
+              onClick={() => {
+                resetToDemo();
+                setResetCount((c) => c + 1);
+                setOverrides({});
+                setIncoming(null);
+                setFocusScenarioId(null);
+                toast('Demo line and scenarios restored.', 'success', { label: 'Undo', onClick: () => historyStep('undo') });
+              }}
+            >
+              ↺ Reset to demo
+            </button>
+          </div>
+        </header>
+
+        <nav className="tabs" role="tablist" aria-label="Views">
+          {VIEWS.map((v, i) => (
+            <button
+              key={v.id}
+              ref={(el) => {
+                tabRefs.current[v.id] = el;
+              }}
+              role="tab"
+              aria-selected={view === v.id}
+              tabIndex={view === v.id ? 0 : -1}
+              aria-keyshortcuts={String(i + 1)}
+              className={view === v.id ? 'tab active' : 'tab'}
+              onClick={() => setView(v.id)}
+              onKeyDown={(e) => {
+                // Arrow keys move between tabs (WAI-ARIA tabs pattern).
+                const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+                if (!d) return;
+                e.preventDefault();
+                const next = VIEWS[(i + d + VIEWS.length) % VIEWS.length].id;
+                setView(next);
+                tabRefs.current[next]?.focus();
+              }}
+            >
+              {v.label}
+              {v.id === 'scenarios' && state.scenarios.length > 0 && <span className="count">{state.scenarios.length}</span>}
+            </button>
+          ))}
+          {indicator && <span className="tab-indicator" style={{ transform: `translateX(${indicator.left}px)`, width: indicator.width }} />}
+        </nav>
+
+        <main className="content">
+          <div key={view} className="view-enter">
+            {view === 'setup' && (
+              <div className="setup-layout">
+                <LineEditor line={state.line} onChange={setLine} issues={analysis.issues} />
+                <CsvImport
+                  stations={state.line.stations}
+                  onApply={(stations, summary) => {
+                    setLine({ ...state.line, stations }, { label: 'Import CSV' });
+                    toast(summary);
+                  }}
+                />
+              </div>
+            )}
+            {view === 'study' && <TimeStudyView key={resetCount} line={state.line} onLineChange={setLine} />}
+            {view === 'balance' && <BalancingView key={resetCount} line={state.line} onLineChange={setLine} />}
+            {view === 'analysis' && (
+              <AnalysisView
+                line={state.line}
+                analysis={analysis}
+                overrides={overrides}
+                onOverridesChange={setOverrides}
+                onSaveWhatIf={saveWhatIf}
+              />
+            )}
+            {view === 'scenarios' && (
+              <ScenariosView
+                key={`${resetCount}-${scenarioViewKey}`}
+                line={state.line}
+                scenarios={state.scenarios}
+                onSave={(sc) => {
+                  saveScenario(sc);
+                  if (incoming?.id === sc.id) setIncoming(null);
+                  setFocusScenarioId(sc.id);
+                }}
+                onDelete={(id: string, name: string) => {
+                  deleteScenario(id, name);
+                  toast(`Deleted "${name}".`, 'info', { label: 'Undo', onClick: () => historyStep('undo') });
+                }}
+                path={state.path}
+                onPathChange={setPath}
+                initialId={focusScenarioId}
+                incoming={incoming}
+              />
+            )}
+          </div>
+        </main>
+        {showShortcuts && <ShortcutsDialog onClose={closeShortcuts} />}
+        {touring && view === 'analysis' && <Tour steps={TOUR_STEPS} onDone={endTour} />}
+        <footer className="footer small muted">
+          Deterministic steady-state model · data stored only in this browser (localStorage) ·{' '}
+          <button className="link-btn" onClick={startTour}>
+            Take the tour
+          </button>
+        </footer>
+      </div>
+    </UndoContext.Provider>
   );
 }

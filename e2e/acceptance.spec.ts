@@ -83,19 +83,18 @@ test('switching away from unsaved edits asks first', async ({ page }) => {
   await expect(page.getByLabel('Scenario name')).toHaveValue(/^B —/);
 });
 
-test('reset to demo restores the seeded line after edits, and cancel leaves edits alone', async ({ page }) => {
+test('reset to demo restores the seeded line after edits, and can be undone', async ({ page }) => {
   await tab(page, /Line Setup/).click();
   await page.getByLabel('Demand in units per shift').fill('200');
   await expect(page.locator('.line-status')).toContainText('300 / 200 units');
 
   await page.getByRole('button', { name: /Reset to demo/ }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.locator('.line-status')).toContainText('300 / 200 units');
-
-  await page.getByRole('button', { name: /Reset to demo/ }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Reset to demo' }).click();
   await expect(page.locator('.line-status')).toContainText('300 / 360 units · 60 short');
   await expect(page.getByLabel('Demand in units per shift')).toHaveValue('360');
+
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.line-status')).toContainText('300 / 200 units');
+  await expect(page.getByLabel('Demand in units per shift')).toHaveValue('200');
 });
 
 test('invalid inputs pause results with an actionable message', async ({ page }) => {

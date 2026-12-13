@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { n } from '../engine/explain';
+import { useTweenMap } from './useTween';
 import type { LineAnalysis } from '../engine/types';
 
 export interface ChartSeries {
@@ -46,7 +47,13 @@ const barPath = (x: number, top: number, w: number, bottom: number) => {
  */
 export function StationChart({ series, title, editing, ghost }: Props) {
   const [hover, setHover] = useState<{ x: number; y: number; id: string; si: number } | null>(null);
-  const [drag, setDrag] = useState<{ id: string; yMax: number } | null>(null);
+  const [drag, setDragState] = useState<{ id: string; yMax: number } | null>(null);
+  // Pointer events can arrive faster than React re-renders; handlers read the ref, rendering uses state.
+  const dragRef = useRef<{ id: string; yMax: number } | null>(null);
+  const setDrag = (d: { id: string; yMax: number } | null) => {
+    dragRef.current = d;
+    setDragState(d);
+  };
   const svgRef = useRef<SVGSVGElement>(null);
   // Viewport top of the chart when the drag started. Editing can change the height of content above
   // the chart (e.g. the what-if banner appears); scroll to compensate so the bar stays under the pointer.
@@ -61,7 +68,6 @@ export function StationChart({ series, title, editing, ghost }: Props) {
   const order: { id: string; name: string }[] = [];
   for (const sr of [...series].reverse())
     for (const s of sr.analysis.stations) if (!order.some((o) => o.id === s.id)) order.push({ id: s.id, name: s.name });
-  if (order.length === 0) return null;
 
   const takts = series.map((s) => s.analysis.taktSec);
   const maxVal = Math.max(
@@ -86,6 +92,14 @@ export function StationChart({ series, title, editing, ghost }: Props) {
     .filter((t, i) => t.t !== null && !(sameTakt && i === 1));
 
   const editable = (si: number) => editing?.seriesIndex === si;
+
+  // Bar tops and takt lines ease to new positions when values change (scenario switch, undo, keyboard
+  // edits). While dragging they follow the pointer exactly.
+  const targets: Record<string, number> = {};
+  series.forEach((sr, si) => sr.analysis.stations.forEach((s) => (targets[`${s.id}:${si}`] = y(s.effectiveCycleSec))));
+  taktLines.forEach((tl, k) => (targets[`takt:${k}`] = y(tl.t!)));
+  const shown = useTweenMap(targets, drag !== null);
+  if (order.length === 0) return null;
 
   const valueAt = (clientY: number, resources: number, takt: number | null) => {
     const svg = svgRef.current;
@@ -152,7 +166,7 @@ export function StationChart({ series, title, editing, ghost }: Props) {
                   const s = sr.analysis.stations.find((x) => x.id === st.id);
                   if (!s) return null;
                   const x = gx + si * (barW + gap);
-                  const top = y(s.effectiveCycleSec);
+                  const top = shown[`${s.id}:${si}`] ?? y(s.effectiveCycleSec);
                   const bottom = y(0);
                   const canEdit = editable(si);
                   const showGhost = ghostStation && Math.abs(ghostStation.effectiveCycleSec - s.effectiveCycleSec) > 1e-9;
@@ -229,12 +243,12 @@ export function StationChart({ series, title, editing, ghost }: Props) {
                         onPointerMove={(e) => {
                           const box = svgRef.current!.getBoundingClientRect();
                           setHover({ x: e.clientX - box.left, y: e.clientY - box.top, id: s.id, si });
-                          if (drag?.id === s.id && canEdit) {
+                          if (dragRef.current?.id === s.id && canEdit) {
                             const v = valueAt(e.clientY, s.resources, sr.analysis.taktSec);
                             if (v !== null && v !== s.cycleTimeSec) editing!.onChange(s.id, v);
                           }
                         }}
-                        onPointerLeave={() => !drag && setHover(null)}
+                        onPointerLeave={() => !dragRef.current && setHover(null)}
                       />
                     </g>
                   );
@@ -250,8 +264,14 @@ export function StationChart({ series, title, editing, ghost }: Props) {
 
           {taktLines.map((tl, k) => (
             <g key={tl.label} pointerEvents="none">
-              <line x1={M.left} x2={W - M.right} y1={y(tl.t!)} y2={y(tl.t!)} className={k === 0 ? 'takt' : 'takt takt-alt'} />
-              <text x={W - M.right + 6} y={y(tl.t!) + (k === 0 ? 0 : 14)} className="takt-label" dominantBaseline="middle">
+              <line
+                x1={M.left}
+                x2={W - M.right}
+                y1={shown[`takt:${k}`]}
+                y2={shown[`takt:${k}`]}
+                className={k === 0 ? 'takt' : 'takt takt-alt'}
+              />
+              <text x={W - M.right + 6} y={shown[`takt:${k}`] + (k === 0 ? 0 : 14)} className="takt-label" dominantBaseline="middle">
                 {tl.label} {n(tl.t!, 1)} s
               </text>
             </g>

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { cloneLine } from './engine/capacity';
+import { createHistory, record, redo as redoHistory, undo as undoHistory, type History } from './history';
 import { demoLine, demoScenarios } from './engine/demo';
 import type { WorkElement } from './engine/balance';
 import { defaultTimeStudy, type TimeStudy } from './engine/timestudy';
@@ -96,30 +97,85 @@ export function loadState(): AppState {
   }
 }
 
+/** Options for a recorded change: a label for the undo toast; a group merges bursts of small edits. */
+export interface ChangeOptions {
+  label?: string;
+  group?: string;
+}
+
 export function useAppState() {
-  const [state, setState] = useState<AppState>(loadState);
+  const [hist, setHist] = useState<History<AppState>>(() => createHistory(loadState()));
+  const state = hist.present;
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [state]);
 
-  const setLine = useCallback((line: LineConfig) => setState((s) => ({ ...s, line })), []);
+  const change = useCallback(
+    (fn: (s: AppState) => AppState, { label = 'Edit', group }: ChangeOptions = {}) =>
+      setHist((h) => record(h, fn(h.present), { label, group })),
+    [],
+  );
+
+  /** Small edits merge while typing; pass a label to make a named, separate undo step. */
+  const setLine = useCallback(
+    (line: LineConfig, opts?: ChangeOptions) =>
+      change((s) => ({ ...s, line }), opts?.label ? opts : { label: 'Edit line', group: 'line', ...opts }),
+    [change],
+  );
   const saveScenario = useCallback(
     (sc: Scenario) =>
-      setState((s) => {
-        const saved = { ...sc, updatedAt: new Date().toISOString(), baseline: cloneLine(sc.baseline), line: cloneLine(sc.line) };
-        const exists = s.scenarios.some((x) => x.id === sc.id);
-        return { ...s, scenarios: exists ? s.scenarios.map((x) => (x.id === sc.id ? saved : x)) : [...s.scenarios, saved] };
-      }),
-    [],
+      change(
+        (s) => {
+          const saved = { ...sc, updatedAt: new Date().toISOString(), baseline: cloneLine(sc.baseline), line: cloneLine(sc.line) };
+          const exists = s.scenarios.some((x) => x.id === sc.id);
+          return { ...s, scenarios: exists ? s.scenarios.map((x) => (x.id === sc.id ? saved : x)) : [...s.scenarios, saved] };
+        },
+        { label: `Save "${sc.name}"` },
+      ),
+    [change],
   );
   const deleteScenario = useCallback(
-    (id: string) => setState((s) => ({ ...s, scenarios: s.scenarios.filter((x) => x.id !== id), path: s.path.filter((x) => x !== id) })),
-    [],
+    (id: string, name = 'scenario') =>
+      change((s) => ({ ...s, scenarios: s.scenarios.filter((x) => x.id !== id), path: s.path.filter((x) => x !== id) }), {
+        label: `Delete "${name}"`,
+      }),
+    [change],
   );
-  const setPath = useCallback((path: string[]) => setState((s) => ({ ...s, path })), []);
-  const resetToDemo = useCallback(() => setState(demoState()), []);
+  const setPath = useCallback(
+    (path: string[]) => change((s) => ({ ...s, path }), { label: 'Edit improvement path', group: 'path' }),
+    [change],
+  );
+  const resetToDemo = useCallback(() => change(() => demoState(), { label: 'Reset to demo' }), [change]);
 
-  return { state, setLine, saveScenario, deleteScenario, resetToDemo, setPath };
+  // Undo/redo read the latest history from a ref so they can return the label synchronously,
+  // even when pressed repeatedly before React re-renders.
+  const histRef = useRef(hist);
+  histRef.current = hist;
+  /** Returns the label of the change that was undone/redone, or null if there was nothing to do. */
+  const step = useCallback((fn: typeof undoHistory): string | null => {
+    const r = fn(histRef.current);
+    if (!r) return null;
+    histRef.current = r.history;
+    setHist(r.history);
+    return r.label;
+  }, []);
+  const undo = useCallback(() => step(undoHistory), [step]);
+  const redo = useCallback(() => step(redoHistory), [step]);
+
+  return {
+    state,
+    setLine,
+    saveScenario,
+    deleteScenario,
+    resetToDemo,
+    setPath,
+    undo,
+    redo,
+    canUndo: hist.past.length > 0,
+    canRedo: hist.future.length > 0,
+    undoLabel: hist.past[hist.past.length - 1]?.label ?? null,
+    redoLabel: hist.future[0]?.label ?? null,
+  };
 }
 
 export function newId(prefix: string): string {

@@ -11,15 +11,22 @@ export interface ConfirmOptions {
 }
 
 type ToastKind = 'success' | 'info' | 'error';
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
 interface Toast {
   id: number;
   kind: ToastKind;
   message: string;
+  action?: ToastAction;
 }
 
 interface Feedback {
   confirm: (opts: ConfirmOptions) => Promise<boolean>;
-  toast: (message: string, kind?: ToastKind) => void;
+  toast: (message: string, kind?: ToastKind, action?: ToastAction) => void;
+  /** Remove toasts whose action (e.g. Undo) no longer applies. */
+  clearActionToasts: () => void;
 }
 
 const FeedbackContext = createContext<Feedback | null>(null);
@@ -32,6 +39,8 @@ export function useFeedback(): Feedback {
 }
 
 const TOAST_MS = 3500;
+/** Toasts with an action (e.g. Undo) stay longer so there's time to use it. */
+const ACTION_TOAST_MS = 7000;
 
 export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   const [dialog, setDialog] = useState<(ConfirmOptions & { resolve: (v: boolean) => void }) | null>(null);
@@ -40,11 +49,14 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
 
   const confirm = useCallback((opts: ConfirmOptions) => new Promise<boolean>((resolve) => setDialog({ ...opts, resolve })), []);
 
-  const toast = useCallback((message: string, kind: ToastKind = 'success') => {
+  const toast = useCallback((message: string, kind: ToastKind = 'success', action?: ToastAction) => {
     const id = nextId.current++;
-    setToasts((t) => [...t, { id, kind, message }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), TOAST_MS);
+    // Keep at most three on screen; the newest is the one that matters.
+    setToasts((t) => [...t.slice(-2), { id, kind, message, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? ACTION_TOAST_MS : TOAST_MS);
   }, []);
+
+  const clearActionToasts = useCallback(() => setToasts((t) => t.filter((x) => !x.action)), []);
 
   const close = useCallback(
     (result: boolean) => {
@@ -55,14 +67,25 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <FeedbackContext.Provider value={{ confirm, toast }}>
+    <FeedbackContext.Provider value={{ confirm, toast, clearActionToasts }}>
       {children}
       {dialog && <ConfirmDialog opts={dialog} onClose={close} />}
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.kind}`}>
             <span aria-hidden>{t.kind === 'success' ? '✓' : t.kind === 'error' ? '⚠' : 'ℹ'}</span>
-            {t.message}
+            <span className="toast-msg">{t.message}</span>
+            {t.action && (
+              <button
+                className="toast-action"
+                onClick={() => {
+                  t.action!.onClick();
+                  setToasts((x) => x.filter((y) => y.id !== t.id));
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
             <button className="icon-btn" aria-label="Dismiss notification" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>
               ✕
             </button>

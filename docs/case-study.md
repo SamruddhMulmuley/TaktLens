@@ -89,4 +89,4 @@ The analysis is steady-state and deterministic. It doesn't model variation, buff
 
 ## About the tool
 
-TaktLens is a client-side React + TypeScript app built to make this kind of analysis fast and explainable. Every number has a _Show calculation_ trace. The engine is pure TypeScript with 87 unit tests, and 25 Playwright tests drive the real UI through the flows above. See the [README](../README.md) for how it's built.
+TaktLens is a client-side React + TypeScript app built to make this kind of analysis fast and explainable. Every number has a _Show calculation_ trace. The engine is pure TypeScript with 97 unit tests, and 33 Playwright tests drive the real UI through the flows above. See the [README](../README.md) for how it's built.

@@ -31,12 +31,7 @@ test('demo: current balance is 80% efficient; the proposal reaches 360 units wit
   await expect(page.locator('.yz-label', { hasText: 'E12 · 30' })).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Apply proposal to line' }).click();
-  const dialog = page.getByRole('alertdialog');
-  await expect(dialog).toContainText('Assembly: 84 s → 70 s');
-  await expect(dialog).toContainText('Line capacity: 300 → 360 units per shift');
-  await dialog.getByRole('button', { name: 'Apply balance' }).click();
-
-  await expect(page.locator('.toast')).toContainText('Line rebalanced: 360 units per shift across 5 stations.');
+  await expect(page.locator('.toast')).toContainText('Line rebalanced: 300 → 360 units per shift across 5 stations.');
   await expect(page.locator('.line-status')).toContainText('360 / 360 units · meets demand');
   await expect(page.getByRole('button', { name: 'Already applied' })).toBeDisabled();
   await expect(page.getByLabel('E9 station')).toHaveValue('st-load');

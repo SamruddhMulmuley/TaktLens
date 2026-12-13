@@ -4,6 +4,7 @@ import { analyzeLine, compareLines } from '../engine/capacity';
 import { applyCycleOverrides, extraMinutesToMeetDemand, stationTargets, type StationTarget } from '../engine/targets';
 import type { LineAnalysis, LineConfig } from '../engine/types';
 import { StationChart } from './StationChart';
+import { AnimatedNumber } from './motion';
 
 export function TraceBox({ t }: { t: Trace }) {
   return (
@@ -152,19 +153,25 @@ export function AnalysisView({
         <div className="kpi-row">
           <Kpi
             label="Net production time"
-            value={`${n(a.netMinutes)} min`}
+            value={<AnimatedNumber value={a.netMinutes} format={(v) => `${n(Math.round(v))} min`} />}
             sub={`${n(a.netSeconds)} s`}
             trace={netTimeTrace(shownLine, a)}
           />
           <Kpi
             label="Takt time"
-            value={a.taktSec === null ? 'Unavailable' : `${n(a.taktSec, 1)} s/unit`}
+            value={a.taktSec === null ? 'Unavailable' : <AnimatedNumber value={a.taktSec} format={(v) => `${n(v, 1)} s/unit`} />}
             sub={a.taktSec === null ? 'Demand is 0' : `Demand ${n(line.demandUnits)} units`}
             trace={taktTrace(shownLine, a)}
           />
           <Kpi
             label="Est. line capacity"
-            value={a.lineCapacityUnits === null ? '—' : `${n(a.lineCapacityUnits, 0)} units`}
+            value={
+              a.lineCapacityUnits === null ? (
+                '—'
+              ) : (
+                <AnimatedNumber value={a.lineCapacityUnits} format={(v) => `${n(Math.round(v), 0)} units`} />
+              )
+            }
             sub={
               a.lineCapacityUnits === null
                 ? 'No stations'

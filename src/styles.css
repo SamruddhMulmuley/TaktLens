@@ -137,6 +137,7 @@ code,
 }
 
 .tabs {
+  position: relative;
   display: flex;
   gap: 4px;
   padding: 0 24px;
@@ -158,7 +159,37 @@ code,
 }
 .tab.active {
   color: var(--accent);
-  border-bottom-color: var(--accent);
+}
+.tab {
+  transition: color 150ms ease;
+}
+.tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+  transition:
+    transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.view-enter {
+  animation: view-enter 180ms ease-out;
+}
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator {
+    transition: none;
+  }
+  .view-enter {
+    animation: none;
+  }
 }
 .count {
   margin-left: 6px;
@@ -615,6 +646,7 @@ fieldset.mode {
   margin: 0;
 }
 .chart figcaption {
+  min-height: 22px;
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -785,6 +817,22 @@ fieldset.mode {
   max-width: 420px;
   animation: slide-in 160ms ease-out;
 }
+.toast-msg {
+  flex: 1;
+}
+.toast-action {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.toast-action:hover {
+  background: var(--accent-soft);
+}
 .toast-info {
   border-left-color: var(--accent);
 }
@@ -861,6 +909,9 @@ fieldset.mode {
   border: 1.5px dashed var(--text-secondary);
   border-radius: 2px;
   display: inline-block;
+  box-sizing: border-box;
+  /* An empty inline box sits on the baseline and would make the legend row taller in what-if mode. */
+  vertical-align: -1px;
 }
 @media (prefers-reduced-motion: reduce) {
   .chart .pop {
@@ -1128,5 +1179,193 @@ select {
 @media (max-width: 1100px) {
   .balance-compare {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Undo / redo */
+.history-btns {
+  display: flex;
+  gap: 4px;
+}
+.history-btns .btn,
+.btn.icon-only {
+  padding: 6px 9px;
+  display: inline-flex;
+  align-items: center;
+}
+.history-btns .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.topbar-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+/* Smoothness: the Capacity Analysis banner reserves room for the two-line what-if verdict, so starting
+   a what-if doesn't push the chart down under the pointer. */
+.analysis-main > .summary-banner {
+  min-height: 77px;
+  box-sizing: border-box;
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+/* Yamazumi drag and drop */
+.chart .yz-editable {
+  cursor: grab;
+}
+.chart svg.is-dragging,
+.chart svg.is-dragging .yz-editable {
+  cursor: grabbing;
+}
+.chart .yz-block {
+  touch-action: none;
+}
+.chart .yz-drop {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-dasharray: 4 3;
+}
+.chart .yz-drop-bad {
+  fill: var(--critical-soft);
+  stroke: var(--critical);
+}
+.chart .yz-drop-label {
+  fill: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.chart .yz-drop-label.bad {
+  fill: var(--critical);
+}
+.chart .yz-ghost rect {
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.25));
+}
+.yz-drop-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  background: var(--critical-soft);
+  color: var(--critical);
+  border: 1px solid var(--critical);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Keyboard shortcuts */
+.btn.icon-only {
+  padding: 6px 10px;
+  font-size: 15px;
+  line-height: 1;
+}
+.shortcut-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 4px;
+  font-size: 13.5px;
+}
+.shortcut-table td {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.shortcut-table td:first-child {
+  width: 40%;
+  white-space: nowrap;
+}
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 2px 6px;
+  margin-right: 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  font:
+    600 12px/1.4 ui-monospace,
+    'SF Mono',
+    Menlo,
+    monospace;
+  text-align: center;
+}
+
+/* Guided tour */
+.tour-ring {
+  position: fixed;
+  z-index: 70;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  pointer-events: none;
+  transition: all 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.tour-card {
+  position: fixed;
+  z-index: 71;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  transition:
+    left 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    top 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: fade-in 200ms ease-out;
+}
+.tour-card h4 {
+  margin: 2px 0 6px;
+  font-size: 15px;
+}
+.tour-card p {
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.tour-arrow {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  transform: translateX(-50%) rotate(45deg);
+}
+.tour-card.is-below .tour-arrow {
+  top: -7px;
+  border-right: none;
+  border-bottom: none;
+}
+.tour-card.is-above .tour-arrow {
+  bottom: -7px;
+  border-left: none;
+  border-top: none;
+}
+.tour-actions {
+  align-items: center;
+}
+.tour-actions .spacer {
+  flex: 1;
+}
+.btn.btn-link {
+  border-color: transparent;
+  background: none;
+  color: var(--text-secondary);
+  padding-left: 0;
+}
+.btn.btn-link:hover {
+  color: var(--text-primary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-ring,
+  .tour-card {
+    transition: none;
+    animation: none;
   }
 }

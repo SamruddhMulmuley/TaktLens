@@ -14,11 +14,13 @@ import type { LineConfig, Station } from '../engine/types';
 import { Kpi } from './Analysis';
 import { Field, NumberField } from './fields';
 import { useFeedback } from './feedback';
+import { useUndo } from './undo';
+import type { ChangeOptions } from '../store';
 import { StudyChart } from './StudyChart';
 
 interface Props {
   line: LineConfig;
-  onLineChange: (line: LineConfig) => void;
+  onLineChange: (line: LineConfig, opts?: ChangeOptions) => void;
 }
 
 /** Short status for the station list. */
@@ -36,11 +38,14 @@ export function TimeStudyView({ line, onLineChange }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(firstWithStudy?.id ?? null);
   const station = line.stations.find((s) => s.id === selectedId) ?? null;
 
-  const updateStation = (id: string, patch: Partial<Station> | ((s: Station) => Station)) =>
-    onLineChange({
-      ...line,
-      stations: line.stations.map((s) => (s.id === id ? (typeof patch === 'function' ? patch(s) : { ...s, ...patch }) : s)),
-    });
+  const updateStation = (id: string, patch: Partial<Station> | ((s: Station) => Station), opts?: ChangeOptions) =>
+    onLineChange(
+      {
+        ...line,
+        stations: line.stations.map((s) => (s.id === id ? (typeof patch === 'function' ? patch(s) : { ...s, ...patch }) : s)),
+      },
+      opts,
+    );
 
   if (line.stations.length === 0) {
     return <div className="panel empty">Add stations in Line Setup before recording time studies.</div>;
@@ -76,13 +81,17 @@ export function TimeStudyView({ line, onLineChange }: Props) {
               line={line}
               station={station}
               onStudyChange={(timeStudy) => updateStation(station.id, { timeStudy })}
-              onApply={(cycleTimeSec) => updateStation(station.id, { cycleTimeSec })}
+              onApply={(cycleTimeSec) => updateStation(station.id, { cycleTimeSec }, { label: `Use standard time for ${station.name}` })}
               onRemove={() =>
-                updateStation(station.id, (s) => {
-                  const rest = { ...s };
-                  delete rest.timeStudy;
-                  return rest;
-                })
+                updateStation(
+                  station.id,
+                  (s) => {
+                    const rest = { ...s };
+                    delete rest.timeStudy;
+                    return rest;
+                  },
+                  { label: `Remove ${station.name} time study` },
+                )
               }
             />
           ) : (
@@ -116,7 +125,8 @@ function StudyEditor({
   onApply: (cycleTimeSec: number) => void;
   onRemove: () => void;
 }) {
-  const { toast, confirm } = useFeedback();
+  const { toast } = useFeedback();
+  const undo = useUndo();
   const [entry, setEntry] = useState('');
   const study = station.timeStudy!;
   const r = analyzeTimeStudy(study);
@@ -146,16 +156,12 @@ function StudyEditor({
           <h3 className="study-title">Time study: {station.name}</h3>
           <button
             className="btn btn-danger"
-            onClick={async () => {
-              if (
-                await confirm({
-                  title: 'Remove this time study?',
-                  message: `All ${study.observations.length} readings for ${station.name} will be deleted. The station's cycle time stays at ${n(station.cycleTimeSec, 1)} s.`,
-                  confirmLabel: 'Remove study',
-                  danger: true,
-                })
-              )
-                onRemove();
+            onClick={() => {
+              onRemove();
+              toast(`Removed ${station.name}'s time study (${study.observations.length} readings).`, 'info', {
+                label: 'Undo',
+                onClick: undo,
+              });
             }}
           >
             Remove study
@@ -193,6 +199,8 @@ function StudyEditor({
                       (after?.lineCapacityUnits !== null && after?.lineCapacityUnits !== undefined
                         ? ` Line capacity: ${after.lineCapacityUnits} units per shift.`
                         : ''),
+                    'success',
+                    { label: 'Undo', onClick: undo },
                   );
                 }}
               >

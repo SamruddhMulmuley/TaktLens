@@ -309,3 +309,36 @@ export function nextElementId(elements: WorkElement[]): string {
   while (ids.has(`E${n}`)) n++;
   return `E${n}`;
 }
+
+/**
+ * Why moving an element to a station would break precedence, or null if the move is allowed.
+ * Only problems the move creates are reported, not ones the line already has.
+ */
+export function moveViolation(elements: WorkElement[], stations: Station[], elementId: string, toStationId: string): string | null {
+  const before = new Set(assignmentIssues(elements, stations).map((i) => i.message));
+  const moved = elements.map((e) => (e.id === elementId ? { ...e, stationId: toStationId } : e));
+  const created = assignmentIssues(moved, stations).filter((i) => !before.has(i.message));
+  return created[0]?.message ?? null;
+}
+
+/**
+ * Move one element to another station. A station whose cycle time equalled its work content before
+ * the move is kept in sync (so capacity responds at once); other cycle times are left alone.
+ */
+export function moveElement(line: LineConfig, elementId: string, toStationId: string): LineConfig {
+  const elements = line.elements ?? [];
+  const el = elements.find((e) => e.id === elementId);
+  if (!el || el.stationId === toStationId) return line;
+  const work = (els: WorkElement[], sid: string) => round1(els.filter((e) => e.stationId === sid).reduce((a, e) => a + e.timeSec, 0));
+  const moved = elements.map((e) => (e.id === elementId ? { ...e, stationId: toStationId } : e));
+  const touched = new Set([el.stationId, toStationId]);
+  return {
+    ...line,
+    elements: moved,
+    stations: line.stations.map((s) => {
+      if (!touched.has(s.id) || Math.abs(s.cycleTimeSec - work(elements, s.id)) > 1e-9) return s;
+      const next = work(moved, s.id);
+      return next > 0 ? { ...s, cycleTimeSec: next } : s;
+    }),
+  };
+}

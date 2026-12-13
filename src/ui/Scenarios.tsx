@@ -14,7 +14,7 @@ interface Props {
   line: LineConfig;
   scenarios: Scenario[];
   onSave: (s: Scenario) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string, name: string) => void;
   path: string[];
   onPathChange: (ids: string[]) => void;
   /** Scenario to open first (e.g. one just saved from a what-if). */
@@ -187,19 +187,10 @@ export function ScenariosView({ line, scenarios, onSave, onDelete, path, onPathC
                   {saved && (
                     <button
                       className="btn btn-danger"
-                      onClick={async () => {
-                        const ok = await confirm({
-                          title: 'Delete scenario?',
-                          message: `"${saved.name}" will be permanently deleted from this browser. This cannot be undone.`,
-                          confirmLabel: 'Delete scenario',
-                          danger: true,
-                        });
-                        if (ok) {
-                          onDelete(saved.id);
-                          setDraft(null);
-                          setSelectedId(null);
-                          toast(`Deleted "${saved.name}".`, 'info');
-                        }
+                      onClick={() => {
+                        onDelete(saved.id, saved.name);
+                        setDraft(null);
+                        setSelectedId(null);
                       }}
                     >
                       Delete

@@ -10,6 +10,7 @@ TaktLens is built in batches. Each batch lands as its own commit or pull request
 | **3. Time study**             | Observations → mean, performance rating, PF&D allowance → standard time, feeding station cycle time; sample-size adequacy check; outlier flags                                      | ✅ Done |
 | **4. Line balancing**         | Work elements with precedence constraints, ranked-positional-weight auto-balance, balance efficiency, balance delay, smoothness index, theoretical minimum stations, Yamazumi chart | ✅ Done |
 | **5. Showcase**               | README GIF and screenshots, case study write-up, demo video script, LinkedIn post                                                                                                   | ✅ Done |
+| **6. Smoothness**             | Undo/redo instead of confirm dialogs, animated numbers and bars, no layout jumps, drag-and-drop work elements on the Yamazumi chart, keyboard shortcuts, first-visit tour           | ✅ Done |
 
 ## Later, if ever
 

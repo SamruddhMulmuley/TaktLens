@@ -52,8 +52,9 @@ There is also a route with no new equipment. The line has 336 s of work, which n
 
 ## Features
 
-- **Line balancing.** Break each station's job into work elements with their times, value-added / necessary / waste type, and the elements that must come first. A Yamazumi chart stacks the work against takt. The ranked-positional-weight heuristic proposes a precedence-feasible balance, compared side by side on balance efficiency, balance delay, smoothness index and theoretical minimum stations. Apply it in one click. Precedence loops, work placed before its predecessors, and cycle times that no longer match the assigned work are all flagged.
+- **Line balancing.** Break each station's job into work elements with their times, value-added / necessary / waste type, and the elements that must come first. A Yamazumi chart stacks the work against takt; drag a block to another station to move it, and a move that would break precedence is refused with the reason. The ranked-positional-weight heuristic proposes a precedence-feasible balance, compared side by side on balance efficiency, balance delay, smoothness index and theoretical minimum stations. Apply it in one click. Precedence loops, work placed before its predecessors, and cycle times that no longer match the assigned work are all flagged.
 - **Time study → standard time.** Type or paste stopwatch readings for a station. TaktLens computes the mean, normal time (× performance rating) and standard time (× PF&D allowance). It flags abnormal cycles with Tukey fences and checks whether you've taken enough readings (n′ from the t distribution). One click applies the standard time to the station, with a preview of what that does to line capacity.
+- **Built to feel smooth.** Every change can be undone (⌘Z / Ctrl+Z, or the Undo button on each notification), so actions happen at once instead of asking "Are you sure?". Numbers count to their new values, bars and Yamazumi blocks glide into place, and nothing on the page jumps when a what-if starts. Keys 1–5 switch tabs and each tab remembers its scroll position; press ? for every shortcut. First-time visitors get a four-step tour.
 - **Drag to test an idea.** Drag any station's bar on the chart (or focus it and press ↑/↓) to try a faster cycle time. The whole line is recalculated live, the ◆ constraint marker jumps to the new bottleneck, and the bar snaps to takt when you drop it nearby. Save the what-if as a scenario when it's worth keeping.
 - **What it would take.** For every station above takt: the seconds to cut, the parallel resources that would close the gap, and the overtime that would cover it without process changes.
 - **Improvement path.** A waterfall of chained scenarios (300 → 350 → 360) that shows where the constraint moved at each step.
@@ -71,14 +72,14 @@ There is also a route with no new equipment. The line has 336 s of work, which n
 | UI                 | React 18, TypeScript, hand-built SVG charts                                           |
 | Calculation engine | Pure TypeScript in [`src/engine/`](src/engine). No UI dependencies, fully unit-tested |
 | Persistence        | `localStorage`, versioned and sanitized on load. There is no backend by design        |
-| Tests              | Vitest (87 engine tests), Playwright (25 end-to-end flows)                            |
+| Tests              | Vitest (97 engine and history tests), Playwright (33 end-to-end flows)                |
 | Tooling            | Vite, ESLint, Prettier, GitHub Actions CI, GitHub Pages                               |
 
 ```
 src/
   engine/        capacity.ts · timestudy.ts · balance.ts · targets.ts · share.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
   ui/            LineEditor · TimeStudyView · StudyChart · BalancingView · YamazumiChart · Analysis · Scenarios · StationChart · PathPanel · PathChart · CsvImport · feedback
-  store.ts       state + localStorage persistence
+  store.ts       state, undo/redo history, localStorage persistence
 e2e/             Playwright acceptance tests
 showcase/        script that regenerates the README screenshots and GIF
 docs/            model.md · case-study.md · ROADMAP.md · images/
@@ -105,7 +106,7 @@ npm run dev
 
 ## Roadmap
 
-All five planned batches are done. Ideas for later (Monte Carlo with buffers, mixed-product sequencing, OEE) are in [docs/ROADMAP.md](docs/ROADMAP.md).
+All six planned batches are done. Ideas for later (Monte Carlo with buffers, mixed-product sequencing, OEE) are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## About
 

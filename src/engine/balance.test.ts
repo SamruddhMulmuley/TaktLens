@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyAssignment,
+  moveElement,
+  moveViolation,
   assignmentIssues,
   balanceMetrics,
   currentAssignment,
@@ -170,5 +172,41 @@ describe('helpers', () => {
   it('metrics need assigned work and a positive limit', () => {
     expect(balanceMetrics([], 70)).toBeNull();
     expect(balanceMetrics(stationLoads(demoElements(), demoLine().stations), 0)).toBeNull();
+  });
+});
+
+describe('moving an element', () => {
+  it('moves E9 (O-ring pre-fit) from Assembly to Load and keeps cycle times in sync', () => {
+    const line = demoLine();
+    expect(moveViolation(line.elements!, line.stations, 'E9', 'st-load')).toBeNull();
+    const next = moveElement(line, 'E9', 'st-load');
+    expect(next.elements!.find((e) => e.id === 'E9')!.stationId).toBe('st-load');
+    expect(next.stations.map((s) => s.cycleTimeSec)).toEqual([55, 79, 70, 72, 60]);
+    expect(analyzeLine(next).lineCapacityUnits).toBe(318); // Load (79 s) is now the constraint
+  });
+
+  it('blocks moves that put work before its predecessors', () => {
+    const line = demoLine();
+    expect(moveViolation(line.elements!, line.stations, 'E10', 'st-prep')).toBe(
+      'E10 (Prep) needs E7 first, but E7 is at a later station (Load).',
+    );
+    // Moving work later can strand its successors too.
+    expect(moveViolation(line.elements!, line.stations, 'E6', 'st-assembly')).toBe(
+      'E7 (Load) needs E6 first, but E6 is at a later station (Assembly).',
+    );
+    expect(moveViolation(line.elements!, line.stations, 'E7', 'st-assembly')).toBeNull();
+  });
+
+  it('leaves cycle times that came from elsewhere alone', () => {
+    const line = { ...demoLine(), stations: demoLine().stations.map((s) => (s.id === 'st-assembly' ? { ...s, cycleTimeSec: 90 } : s)) };
+    const next = moveElement(line, 'E9', 'st-load');
+    expect(next.stations.find((s) => s.id === 'st-assembly')!.cycleTimeSec).toBe(90);
+    expect(next.stations.find((s) => s.id === 'st-load')!.cycleTimeSec).toBe(79);
+  });
+
+  it('is a no-op for the same station or an unknown element', () => {
+    const line = demoLine();
+    expect(moveElement(line, 'E9', 'st-assembly')).toBe(line);
+    expect(moveElement(line, 'nope', 'st-load')).toBe(line);
   });
 });
