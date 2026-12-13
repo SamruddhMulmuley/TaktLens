@@ -1,0 +1,83 @@
+import { useCallback, useEffect, useState } from 'react';
+import { cloneLine } from './engine/capacity';
+import { demoLine, demoScenarios } from './engine/demo';
+import type { LineConfig, Scenario, Station } from './engine/types';
+
+export const STORAGE_KEY = 'taktlens.v1';
+
+export interface AppState {
+  version: 1;
+  line: LineConfig;
+  scenarios: Scenario[];
+}
+
+export function demoState(): AppState {
+  return { version: 1, line: demoLine(), scenarios: demoScenarios() };
+}
+
+/** JSON turns NaN into null; coerce back to NaN so validation reports it instead of crashing. */
+function num(v: unknown): number {
+  return typeof v === 'number' ? v : NaN;
+}
+
+function sanitizeStation(s: Partial<Station>): Station {
+  return { id: String(s.id ?? ''), name: String(s.name ?? ''), cycleTimeSec: num(s.cycleTimeSec), resources: num(s.resources ?? 1) };
+}
+
+function sanitizeLine(l: Partial<LineConfig>): LineConfig {
+  return {
+    name: String(l.name ?? ''),
+    shiftMinutes: num(l.shiftMinutes),
+    breakMinutes: num(l.breakMinutes),
+    otherPlannedMinutes: num(l.otherPlannedMinutes),
+    demandUnits: num(l.demandUnits),
+    cycleTimesIncludeAllowances: Boolean(l.cycleTimesIncludeAllowances),
+    stations: Array.isArray(l.stations) ? l.stations.map(sanitizeStation) : [],
+  };
+}
+
+export function loadState(): AppState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return demoState();
+    const parsed = JSON.parse(raw);
+    if (parsed?.version !== 1) return demoState();
+    return {
+      version: 1,
+      line: sanitizeLine(parsed.line ?? {}),
+      scenarios: (parsed.scenarios ?? []).map((s: Scenario) => ({
+        ...s,
+        baseline: sanitizeLine(s.baseline),
+        line: sanitizeLine(s.line),
+      })),
+    };
+  } catch {
+    return demoState();
+  }
+}
+
+export function useAppState() {
+  const [state, setState] = useState<AppState>(loadState);
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }, [state]);
+
+  const setLine = useCallback((line: LineConfig) => setState((s) => ({ ...s, line })), []);
+  const saveScenario = useCallback(
+    (sc: Scenario) =>
+      setState((s) => {
+        const saved = { ...sc, updatedAt: new Date().toISOString(), baseline: cloneLine(sc.baseline), line: cloneLine(sc.line) };
+        const exists = s.scenarios.some((x) => x.id === sc.id);
+        return { ...s, scenarios: exists ? s.scenarios.map((x) => (x.id === sc.id ? saved : x)) : [...s.scenarios, saved] };
+      }),
+    [],
+  );
+  const deleteScenario = useCallback((id: string) => setState((s) => ({ ...s, scenarios: s.scenarios.filter((x) => x.id !== id) })), []);
+  const resetToDemo = useCallback(() => setState(demoState()), []);
+
+  return { state, setLine, saveScenario, deleteScenario, resetToDemo };
+}
+
+export function newId(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
+}

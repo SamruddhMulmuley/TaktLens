@@ -1,0 +1,50 @@
+# Capacity model and design decisions
+
+TaktLens uses a **deterministic, steady-state capacity model** for one product flowing through sequential stations during one shift. It estimates what the line _can_ make. It does not forecast what a real shift _will_ make.
+
+## Formulas
+
+All durations are converted to seconds internally.
+
+| #   | Quantity                | Formula                                                 | Notes                                                         |
+| --- | ----------------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
+| 1   | Net production time     | shift − scheduled breaks − other planned non-production | Each planned loss is deducted once                            |
+| 2   | Takt time               | net seconds ÷ demand                                    | Unavailable when demand = 0; capacity is still calculated     |
+| 3   | Effective station cycle | single-resource cycle ÷ parallel resources              | Default is 1 resource                                         |
+| 3   | Station capacity        | net seconds ÷ single-resource cycle × resources         | Kept unrounded for comparison; rounded **down** for reporting |
+| 4   | Line capacity           | min(station capacities)                                 | In a sequential line, the slowest station sets the pace       |
+| 5   | Demand gap              | line capacity (whole units) − demand                    | Negative = shortfall, positive = spare capacity               |
+
+### Worked example (seeded demo)
+
+- Shift 480 min − breaks 30 min − other planned 30 min = **420 min = 25,200 s**
+- Takt = 25,200 s ÷ 360 units = **70 s/unit**
+- Assembly = 25,200 s ÷ 84 s = **300 units**. This is the minimum, so it is the constraint.
+- Gap = 300 − 360 = **−60** (shortfall)
+
+## Assumptions
+
+- One product moves through the stations in a fixed sequence.
+- Steady flow: there is always enough upstream material, and no blocking, starvation, or buffer effects.
+- Cycle times are representative, deterministic values with no variation, scrap, or rework.
+- Every station works the same net production time.
+- Unplanned downtime and speed losses are not modeled, so real output will usually be lower.
+- Parallel resources are identical and can genuinely run at the same time. The work content, staffing and material have to support them.
+
+## Design decisions
+
+**Ties are detected on unrounded rates.** Suppose one station makes 360.0 units/shift and another 360.5. Both display as 360, but only the first is the constraint. Comparing rounded values would report a false tie. A tiny relative tolerance (1e-9) absorbs floating-point noise, so 25,200 ÷ 70 still ties exactly with itself.
+
+**Capacity is rounded down, never to nearest.** A line that can make 310.7 units cannot ship 311.
+
+**Planned losses are applied once.** If cycle times already include a setup or downtime allowance, the user ticks a box. The app then warns if planned non-production time is also deducted, because that would double-count the loss.
+
+**Scenarios freeze a baseline snapshot.** A scenario stores a deep copy of the line it started from. Editing the live line later does not silently change an old comparison. The app flags the drift instead.
+
+**A CSV with any invalid row is rejected as a whole.** In a sequential line, importing four of five stations would quietly produce a wrong bottleneck. Every error is listed with its line number and a fix, and nothing changes until the file is clean. Before applying, the app shows how many stations will be added, updated, and removed.
+
+**The engine has no UI dependencies.** `src/engine/` is pure TypeScript and is unit-tested on its own. The React layer only renders what the engine returns, including the plain-language summaries and formula traces.
+
+## Out of scope for this model
+
+Mixed-product sequencing, task-precedence constraints, stochastic variation, buffers, and automatic line balancing. See [ROADMAP.md](ROADMAP.md).

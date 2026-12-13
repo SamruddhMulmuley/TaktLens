@@ -1,0 +1,86 @@
+# TaktLens
+
+[![CI](https://github.com/SamruddhMulmuley/TaktLens/actions/workflows/ci.yml/badge.svg)](https://github.com/SamruddhMulmuley/TaktLens/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/demo-live-257de0)](https://samruddhmulmuley.github.io/TaktLens/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
+**A line capacity and bottleneck planner for manufacturing.** Find the station that limits output, measure the gap to demand, and test improvements. When you fix the bottleneck, the whole line is recalculated, so you can see where the constraint moves next.
+
+**[▶ Try the live demo](https://samruddhmulmuley.github.io/TaktLens/)**. It runs entirely in your browser and needs no sign-up.
+
+## The problem
+
+A production supervisor has to make **360 units per shift**, but the line falls short. Which station is the constraint? How big is the gap? If we speed up that station, does the line meet demand, or does the bottleneck just move somewhere else?
+
+TaktLens answers this with takt time, station capacity, and bottleneck analysis. Every result shows the formula behind it.
+
+## Demo in 60 seconds
+
+The seeded line is a 480-min shift with 60 min of planned non-production time and a demand of 360 units. That gives a **takt of 70 s**.
+
+| Station    | Prep | Load | Assembly | Inspection | Pack |
+| ---------- | ---- | ---- | -------- | ---------- | ---- |
+| Cycle time | 55 s | 65 s | **84 s** | 72 s       | 60 s |
+
+| Step          | Change                                                       | Result                                                              |
+| ------------- | ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| Baseline      | —                                                            | **Assembly** limits the line to **300** units: **60 short**         |
+| Scenario A    | Assembly 84 → 70 s                                           | Constraint **moves to Inspection**: 350 units (+50), still 10 short |
+| Scenario B    | A + Inspection 72 → 70 s                                     | Assembly and Inspection **tie** at 360: **meets demand**            |
+| Time recovery | Planned downtime 30 → 15 min (changeover reduction, or SMED) | Assembly stays the constraint: 310 units                            |
+
+The lesson of Scenario A is the point of the tool: **improving the bottleneck exposes the next one.**
+
+## Features
+
+- **Line Setup.** Set the shift, breaks, planned downtime and demand. Add, edit, reorder and remove stations, with an option for parallel resources at a station. CSV import shows a preview, line-numbered errors, and the number of stations that will be added, updated or removed.
+- **Capacity Analysis.** A plain-language verdict, the takt and capacity figures, a station-load chart against a takt line, and a _Show calculation_ trace for every number.
+- **Scenario Comparison.** Each scenario keeps a frozen copy of the baseline and shows the change in output, the new gap, and whether the constraint _moved_, _stayed_ or is _shared_. Scenarios are named, saved, and still there after a refresh.
+- Bottlenecks and gaps are labeled in text (◆ Constraint, ▼ short), not by color alone.
+
+## How it's built
+
+| Layer              | Tech                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| UI                 | React 18, TypeScript, hand-built SVG chart                                            |
+| Calculation engine | Pure TypeScript in [`src/engine/`](src/engine). No UI dependencies, fully unit-tested |
+| Persistence        | `localStorage`, versioned and sanitized on load. There is no backend by design        |
+| Tests              | Vitest (36 engine tests), Playwright (8 end-to-end acceptance flows)                  |
+| Tooling            | Vite, ESLint, Prettier, GitHub Actions CI, GitHub Pages                               |
+
+```
+src/
+  engine/        capacity.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
+  ui/            LineEditor · Analysis · Scenarios · StationChart · CsvImport · feedback
+  store.ts       state + localStorage persistence
+e2e/             Playwright acceptance tests
+docs/            model.md · ROADMAP.md
+```
+
+The capacity model, its assumptions, and the reasoning behind the design choices (unrounded tie detection, frozen baselines, all-or-nothing CSV import) are in **[docs/model.md](docs/model.md)**.
+
+## Run it locally
+
+Requires Node 18+.
+
+```bash
+npm install
+npm run dev
+```
+
+| Script             | What it does                                                                |
+| ------------------ | --------------------------------------------------------------------------- |
+| `npm run dev`      | Dev server at http://localhost:5173                                         |
+| `npm test`         | Engine unit tests                                                           |
+| `npm run test:e2e` | Playwright browser tests (run `npx playwright install chromium` once first) |
+| `npm run check`    | Lint, format check, type-check, unit tests, build. The same checks CI runs  |
+
+## Roadmap
+
+Next up: drag-to-edit cycle times on the chart, time-study analysis (observations → standard time), and line balancing with precedence constraints and a Yamazumi chart. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## About
+
+Built by Samruddh Mulmuley (MS Industrial Engineering, NYU Tandon; Lean Six Sigma Green Belt) to show how time-study data, takt time and bottleneck analysis drive production decisions. All demo data is synthetic.
+
+MIT licensed.
