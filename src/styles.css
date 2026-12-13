@@ -1091,6 +1091,7 @@ select {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+  align-items: start;
 }
 .balance-compare .chart svg {
   max-height: 320px;

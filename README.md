@@ -8,6 +8,10 @@
 
 **[▶ Try the live demo](https://samruddhmulmuley.github.io/TaktLens/)**. It runs entirely in your browser and needs no sign-up.
 
+![Dragging the Assembly bar down to takt: the constraint jumps to Inspection (350 units, 10 short); dragging Inspection to takt meets demand at 360.](docs/images/hero.gif)
+
+_Fix the bottleneck and watch it move: Assembly 84 → 70 s exposes Inspection, and fixing both meets demand._ Read the **[case study](docs/case-study.md)** for the full walkthrough.
+
 ## The problem
 
 A production supervisor has to make **360 units per shift**, but the line falls short. Which station is the constraint? How big is the gap? If we speed up that station, does the line meet demand, or does the bottleneck just move somewhere else?
@@ -33,6 +37,19 @@ The lesson of Scenario A is the point of the tool: **improving the bottleneck ex
 
 There is also a route with no new equipment. The line has 336 s of work, which needs at least ⌈336 ÷ 70⌉ = 5 stations, and it already has 5. The work is just badly distributed: balance efficiency is 80%. **Line Balancing** moves work elements between stations without breaking any precedence constraint. Its proposal (67 / 67 / 70 / 70 / 62 s) is 96% efficient and meets the 360 demand.
 
+## Screenshots
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/capacity-analysis-dark.png">
+  <img alt="Capacity Analysis: Assembly limits the line to 300 units against a demand of 360; station-load chart against a 70 s takt line." src="docs/images/capacity-analysis.png">
+</picture>
+
+| Time study → standard time                                                                                                                          | Line balancing with Yamazumi charts                                                                                                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Time study for Assembly: 10 readings, mean 75 s, standard time 84 s, one abnormal 92 s reading flagged and excluded.](docs/images/time-study.png) | ![Line balancing: current balance 80% efficient; ranked positional weight proposes 67/67/70/70/62 s, 96% efficient, 360 units.](docs/images/line-balancing.png) |
+
+![Improvement path waterfall: 300 → 350 → 360 units, with the constraint moving from Assembly to Inspection and then shared.](docs/images/improvement-path.png)
+
 ## Features
 
 - **Line balancing.** Break each station's job into work elements with their times, value-added / necessary / waste type, and the elements that must come first. A Yamazumi chart stacks the work against takt. The ranked-positional-weight heuristic proposes a precedence-feasible balance, compared side by side on balance efficiency, balance delay, smoothness index and theoretical minimum stations. Apply it in one click. Precedence loops, work placed before its predecessors, and cycle times that no longer match the assigned work are all flagged.
@@ -51,19 +68,20 @@ There is also a route with no new equipment. The line has 336 s of work, which n
 
 | Layer              | Tech                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------- |
-| UI                 | React 18, TypeScript, hand-built SVG chart                                            |
+| UI                 | React 18, TypeScript, hand-built SVG charts                                           |
 | Calculation engine | Pure TypeScript in [`src/engine/`](src/engine). No UI dependencies, fully unit-tested |
 | Persistence        | `localStorage`, versioned and sanitized on load. There is no backend by design        |
-| Tests              | Vitest (70 engine tests), Playwright (19 end-to-end flows)                            |
+| Tests              | Vitest (87 engine tests), Playwright (25 end-to-end flows)                            |
 | Tooling            | Vite, ESLint, Prettier, GitHub Actions CI, GitHub Pages                               |
 
 ```
 src/
-  engine/        capacity.ts · timestudy.ts · targets.ts · share.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
-  ui/            LineEditor · TimeStudyView · StudyChart · Analysis · Scenarios · StationChart · PathPanel · PathChart · CsvImport · feedback
+  engine/        capacity.ts · timestudy.ts · balance.ts · targets.ts · share.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
+  ui/            LineEditor · TimeStudyView · StudyChart · BalancingView · YamazumiChart · Analysis · Scenarios · StationChart · PathPanel · PathChart · CsvImport · feedback
   store.ts       state + localStorage persistence
 e2e/             Playwright acceptance tests
-docs/            model.md · ROADMAP.md
+showcase/        script that regenerates the README screenshots and GIF
+docs/            model.md · case-study.md · ROADMAP.md · images/
 ```
 
 The capacity model, its assumptions, and the reasoning behind the design choices (unrounded tie detection, frozen baselines, all-or-nothing CSV import) are in **[docs/model.md](docs/model.md)**.
@@ -83,10 +101,11 @@ npm run dev
 | `npm test`         | Engine unit tests                                                           |
 | `npm run test:e2e` | Playwright browser tests (run `npx playwright install chromium` once first) |
 | `npm run check`    | Lint, format check, type-check, unit tests, build. The same checks CI runs  |
+| `npm run showcase` | Regenerates the screenshots and GIF in `docs/images` from the seeded demo   |
 
 ## Roadmap
 
-Next up: the showcase (README GIF, case study, demo video script). See [docs/ROADMAP.md](docs/ROADMAP.md).
+All five planned batches are done. Ideas for later (Monte Carlo with buffers, mixed-product sequencing, OEE) are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## About
 

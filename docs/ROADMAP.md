@@ -9,7 +9,7 @@ TaktLens is built in batches. Each batch lands as its own commit or pull request
 | **2. The hook**               | Drag chart bars to change cycle time, animated constraint jump, improvement waterfall (300 → 350 → 360), per-station "needed to hit takt" targets, shareable scenario links         | ✅ Done |
 | **3. Time study**             | Observations → mean, performance rating, PF&D allowance → standard time, feeding station cycle time; sample-size adequacy check; outlier flags                                      | ✅ Done |
 | **4. Line balancing**         | Work elements with precedence constraints, ranked-positional-weight auto-balance, balance efficiency, balance delay, smoothness index, theoretical minimum stations, Yamazumi chart | ✅ Done |
-| **5. Showcase**               | README GIF and screenshots, case study write-up, demo video script, LinkedIn post                                                                                                   | Next    |
+| **5. Showcase**               | README GIF and screenshots, case study write-up, demo video script, LinkedIn post                                                                                                   | ✅ Done |
 
 ## Later, if ever
 

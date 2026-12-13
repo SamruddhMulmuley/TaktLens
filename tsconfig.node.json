@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["e2e", "playwright.config.ts", "vite.config.ts"]
+  "include": ["e2e", "showcase", "playwright.config.ts", "playwright.showcase.config.ts", "vite.config.ts"]
 }
