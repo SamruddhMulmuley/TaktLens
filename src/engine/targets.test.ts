@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeLine, cloneLine } from './capacity';
 import { demoLine, demoScenarioALine, demoScenarioBLine, demoScenarios } from './demo';
 import { decodeScenario, encodeScenario, shareUrl, tokenFromHash } from './share';
+import type { LineConfig } from './types';
 import { applyCycleOverrides, describePath, extraMinutesToMeetDemand, improvementPath, stationTargets } from './targets';
 
 describe('station targets', () => {
@@ -90,7 +91,17 @@ describe('improvement path', () => {
 
 describe('share links', () => {
   const sc = demoScenarios('2026-01-01T00:00:00Z')[0];
-  const shared = { name: sc.name, processChange: sc.processChange, baseline: sc.baseline, line: sc.line };
+  // Share links carry capacity inputs only; time-study readings stay in the sender's browser.
+  const strip = (l: LineConfig): LineConfig => ({
+    ...l,
+    stations: l.stations.map((s) => ({ id: s.id, name: s.name, cycleTimeSec: s.cycleTimeSec, resources: s.resources })),
+  });
+  const shared = { name: sc.name, processChange: sc.processChange, baseline: strip(sc.baseline), line: strip(sc.line) };
+
+  it('leaves time studies out of the link', () => {
+    const r = decodeScenario(encodeScenario({ ...shared, baseline: sc.baseline, line: sc.line }));
+    expect(r.ok && r.scenario.line.stations.some((s) => s.timeStudy)).toBe(false);
+  });
 
   it('round-trips a scenario, including non-ASCII text', () => {
     const withUnicode = { ...shared, name: 'Ü — fixture “v2” 工位' };

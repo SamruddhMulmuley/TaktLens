@@ -1,5 +1,42 @@
 import { cloneLine } from './capacity';
+import type { TimeStudy } from './timestudy';
 import type { LineConfig, Scenario } from './types';
+
+const reading = (value: number, note?: string, excluded = false) => ({ value, excluded, ...(note ? { note } : {}) });
+const studyOf = (observations: TimeStudy['observations'], patch: Partial<TimeStudy> = {}): TimeStudy => ({
+  observations,
+  ratingPct: 100,
+  allowancePct: 12,
+  allowanceBasis: 'normal',
+  confidencePct: 95,
+  accuracyPct: 5,
+  ...patch,
+});
+
+/**
+ * Demo time studies. Their standard times equal the demo cycle times, so the seeded
+ * acceptance results are unchanged:
+ * - Assembly: mean 75 s × 100% × 1.12 = 84 s, with one abnormal cycle excluded
+ * - Inspection: mean 64 s × 100% × 1.125 = 72 s
+ * - Pack: mean 50 s × 100% × 1.20 = 60 s, but only 5 noisy readings, so the sample is too small
+ */
+export function demoStudies(): Record<string, TimeStudy> {
+  return {
+    'st-assembly': studyOf([
+      ...[74, 76, 75, 73, 77, 75].map((v) => reading(v)),
+      reading(92, 'Dropped a fastener and re-picked', true),
+      ...[74, 76, 75, 75].map((v) => reading(v)),
+    ]),
+    'st-inspection': studyOf(
+      [63, 65, 64, 66, 62, 64, 65, 63, 64, 64].map((v) => reading(v)),
+      { allowancePct: 12.5 },
+    ),
+    'st-pack': studyOf(
+      [44, 57, 49, 52, 48].map((v) => reading(v)),
+      { allowancePct: 20 },
+    ),
+  };
+}
 
 /**
  * Seeded demo line: 480-min shift, 60 min planned non-production
@@ -20,7 +57,10 @@ export function demoLine(): LineConfig {
       { id: 'st-assembly', name: 'Assembly', cycleTimeSec: 84, resources: 1 },
       { id: 'st-inspection', name: 'Inspection', cycleTimeSec: 72, resources: 1 },
       { id: 'st-pack', name: 'Pack', cycleTimeSec: 60, resources: 1 },
-    ],
+    ].map((s) => {
+      const study = demoStudies()[s.id];
+      return study ? { ...s, timeStudy: study } : s;
+    }),
   };
 }
 

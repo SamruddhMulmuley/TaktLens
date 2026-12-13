@@ -33,6 +33,7 @@ The lesson of Scenario A is the point of the tool: **improving the bottleneck ex
 
 ## Features
 
+- **Time study → standard time.** Type or paste stopwatch readings for a station. TaktLens computes the mean, normal time (× performance rating) and standard time (× PF&D allowance). It flags abnormal cycles with Tukey fences and checks whether you've taken enough readings (n′ from the t distribution). One click applies the standard time to the station, with a preview of what that does to line capacity.
 - **Drag to test an idea.** Drag any station's bar on the chart (or focus it and press ↑/↓) to try a faster cycle time. The whole line is recalculated live, the ◆ constraint marker jumps to the new bottleneck, and the bar snaps to takt when you drop it nearby. Save the what-if as a scenario when it's worth keeping.
 - **What it would take.** For every station above takt: the seconds to cut, the parallel resources that would close the gap, and the overtime that would cover it without process changes.
 - **Improvement path.** A waterfall of chained scenarios (300 → 350 → 360) that shows where the constraint moved at each step.
@@ -50,13 +51,13 @@ The lesson of Scenario A is the point of the tool: **improving the bottleneck ex
 | UI                 | React 18, TypeScript, hand-built SVG chart                                            |
 | Calculation engine | Pure TypeScript in [`src/engine/`](src/engine). No UI dependencies, fully unit-tested |
 | Persistence        | `localStorage`, versioned and sanitized on load. There is no backend by design        |
-| Tests              | Vitest (51 engine tests), Playwright (15 end-to-end flows)                            |
+| Tests              | Vitest (70 engine tests), Playwright (19 end-to-end flows)                            |
 | Tooling            | Vite, ESLint, Prettier, GitHub Actions CI, GitHub Pages                               |
 
 ```
 src/
-  engine/        capacity.ts · targets.ts · share.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
-  ui/            LineEditor · Analysis · Scenarios · StationChart · PathPanel · PathChart · CsvImport · feedback
+  engine/        capacity.ts · timestudy.ts · targets.ts · share.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
+  ui/            LineEditor · TimeStudyView · StudyChart · Analysis · Scenarios · StationChart · PathPanel · PathChart · CsvImport · feedback
   store.ts       state + localStorage persistence
 e2e/             Playwright acceptance tests
 docs/            model.md · ROADMAP.md
@@ -82,7 +83,7 @@ npm run dev
 
 ## Roadmap
 
-Next up: time-study analysis (observations → standard time), then line balancing with precedence constraints and a Yamazumi chart. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Next up: line balancing with work elements, precedence constraints and a Yamazumi chart. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## About
 

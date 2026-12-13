@@ -1,5 +1,6 @@
 import { newId } from '../store';
 import type { LineConfig, Station, ValidationIssue } from '../engine/types';
+import { analyzeTimeStudy, roundCycle } from '../engine/timestudy';
 import { Field, NumberField } from './fields';
 
 interface Props {
@@ -140,6 +141,7 @@ export function LineEditor({ line, onChange, issues, compareTo, showLineName = t
                         onChange={(e) => setStation(s.id, { name: e.target.value })}
                       />
                       {compareTo && !b && <span className="was">new</span>}
+                      <StudyBadge station={s} />
                     </td>
                     <td className="mono muted">{s.id}</td>
                     <td className="num-col">
@@ -217,5 +219,22 @@ export function LineEditor({ line, onChange, issues, compareTo, showLineName = t
         </div>
       )}
     </div>
+  );
+}
+
+/** Shows when a station has a time study, and whether its cycle time matches the study's standard time. */
+function StudyBadge({ station }: { station: Station }) {
+  if (!station.timeStudy) return null;
+  const r = analyzeTimeStudy(station.timeStudy);
+  if (!r.valid) return <span className="tag study-badge">⏱ study incomplete</span>;
+  const st = roundCycle(r.standardTime!);
+  return st === station.cycleTimeSec ? (
+    <span className="tag tag-ok study-badge" title="Cycle time matches the time study's standard time">
+      ⏱ from study
+    </span>
+  ) : (
+    <span className="tag tag-warn study-badge" title="Open Time Study to apply the standard time">
+      ⏱ study says {st} s
+    </span>
   );
 }

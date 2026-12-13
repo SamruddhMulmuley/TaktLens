@@ -11,14 +11,16 @@ describe('CSV parsing', () => {
   });
 
   it('strips a UTF-8 byte-order mark (Excel exports)', () => {
-    expect(parseStationsCsv('﻿name,cycle_time_sec\nPrep,55').stations).toHaveLength(1);
+    expect(parseStationsCsv('\uFEFFname,cycle_time_sec\nPrep,55').stations).toHaveLength(1);
   });
 
   it('parses the sample file into the demo stations', () => {
     const r = parseStationsCsv(SAMPLE_CSV);
     expect(r.errors).toEqual([]);
     expect(r.fileErrors).toEqual([]);
-    expect(r.stations).toEqual(demoLine().stations);
+    expect(r.stations).toEqual(
+      demoLine().stations.map((s) => ({ id: s.id, name: s.name, cycleTimeSec: s.cycleTimeSec, resources: s.resources })),
+    );
   });
 
   it('round-trips through stationsToCsv', () => {
@@ -70,6 +72,16 @@ describe('import planning', () => {
     expect(p.removed).toHaveLength(0);
     expect(p.result.map((s) => s.id)).toEqual(['st-prep', 'st-load', 'st-assembly', 'st-inspection', 'st-pack', 'st-label']);
     expect(p.result[2].cycleTimeSec).toBe(70);
+  });
+
+  it('keeps time studies on stations whose IDs match, in both modes', () => {
+    for (const mode of ['replace', 'merge'] as const) {
+      const p = planImport(existing, incoming, mode);
+      const asm = p.result.find((s) => s.id === 'st-assembly')!;
+      expect(asm.cycleTimeSec).toBe(70);
+      expect(asm.timeStudy?.observations).toHaveLength(11);
+      expect(asm.timeStudy).not.toBe(existing[2].timeStudy);
+    }
   });
 
   it('importing the sample over the demo is a no-op replace', () => {

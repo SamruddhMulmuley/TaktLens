@@ -8,14 +8,16 @@ import { AnalysisView } from './ui/Analysis';
 import { CsvImport } from './ui/CsvImport';
 import { LineEditor } from './ui/LineEditor';
 import { ScenariosView } from './ui/Scenarios';
+import { TimeStudyView } from './ui/TimeStudyView';
 import { useFeedback } from './ui/feedback';
 
-type View = 'setup' | 'analysis' | 'scenarios';
+type View = 'setup' | 'study' | 'analysis' | 'scenarios';
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'setup', label: '1 · Line Setup' },
-  { id: 'analysis', label: '2 · Capacity Analysis' },
-  { id: 'scenarios', label: '3 · Scenario Comparison' },
+  { id: 'study', label: '2 · Time Study' },
+  { id: 'analysis', label: '3 · Capacity Analysis' },
+  { id: 'scenarios', label: '4 · Scenario Comparison' },
 ];
 
 export default function App() {
@@ -151,6 +153,7 @@ export default function App() {
             />
           </div>
         )}
+        {view === 'study' && <TimeStudyView key={resetCount} line={state.line} onLineChange={setLine} />}
         {view === 'analysis' && (
           <AnalysisView
             line={state.line}

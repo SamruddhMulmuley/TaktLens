@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cloneLine } from './engine/capacity';
 import { demoLine, demoScenarios } from './engine/demo';
+import { defaultTimeStudy, type TimeStudy } from './engine/timestudy';
 import type { LineConfig, Scenario, Station } from './engine/types';
 
 export const STORAGE_KEY = 'taktlens.v1';
@@ -22,8 +23,31 @@ function num(v: unknown): number {
   return typeof v === 'number' ? v : NaN;
 }
 
+function sanitizeStudy(t: unknown): TimeStudy | undefined {
+  if (!t || typeof t !== 'object') return undefined;
+  const x = t as Partial<TimeStudy>;
+  const d = defaultTimeStudy();
+  return {
+    observations: Array.isArray(x.observations)
+      ? x.observations.map((o) => ({ value: num(o?.value), excluded: Boolean(o?.excluded), ...(o?.note ? { note: String(o.note) } : {}) }))
+      : [],
+    ratingPct: typeof x.ratingPct === 'number' ? x.ratingPct : x.ratingPct === null ? NaN : d.ratingPct,
+    allowancePct: typeof x.allowancePct === 'number' ? x.allowancePct : x.allowancePct === null ? NaN : d.allowancePct,
+    allowanceBasis: x.allowanceBasis === 'shift' ? 'shift' : 'normal',
+    confidencePct: x.confidencePct === 90 || x.confidencePct === 99 ? x.confidencePct : 95,
+    accuracyPct: typeof x.accuracyPct === 'number' ? x.accuracyPct : x.accuracyPct === null ? NaN : d.accuracyPct,
+  };
+}
+
 function sanitizeStation(s: Partial<Station>): Station {
-  return { id: String(s.id ?? ''), name: String(s.name ?? ''), cycleTimeSec: num(s.cycleTimeSec), resources: num(s.resources ?? 1) };
+  const timeStudy = sanitizeStudy(s.timeStudy);
+  return {
+    id: String(s.id ?? ''),
+    name: String(s.name ?? ''),
+    cycleTimeSec: num(s.cycleTimeSec),
+    resources: num(s.resources ?? 1),
+    ...(timeStudy ? { timeStudy } : {}),
+  };
 }
 
 function sanitizeLine(l: Partial<LineConfig>): LineConfig {

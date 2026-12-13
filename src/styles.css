@@ -956,3 +956,118 @@ fieldset.mode {
   align-items: center;
   justify-content: space-between;
 }
+
+/* Time study */
+.study-layout {
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.study-grid {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 16px;
+  align-items: start;
+}
+.study-title {
+  font-size: 17px;
+}
+.study-banner {
+  flex-wrap: wrap;
+}
+.study-banner p {
+  flex: 1;
+  min-width: 280px;
+}
+.empty-study {
+  text-align: left;
+}
+.empty-study p {
+  max-width: 620px;
+  line-height: 1.5;
+}
+.tag-ok {
+  background: var(--ok-soft);
+  color: var(--good-text);
+}
+.scenario-item .tag {
+  justify-self: start;
+  margin-top: 2px;
+}
+.readings-table tr.row-excluded td {
+  color: var(--text-secondary);
+}
+.readings-table tr.row-excluded input.num {
+  text-decoration: line-through;
+}
+.readings-table .flag {
+  margin-left: 6px;
+}
+.note-input {
+  width: 100%;
+  min-width: 120px;
+  font-size: 12.5px;
+}
+.add-readings {
+  margin-bottom: 10px;
+  align-items: stretch;
+}
+.add-readings textarea {
+  flex: 1;
+  min-width: 200px;
+}
+.fields-col {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.fields-row {
+  display: flex;
+  gap: 18px;
+}
+.fields-col .hint {
+  max-width: none;
+}
+select {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+}
+.chart .fence {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+}
+.chart .run-line {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 1.25;
+  opacity: 0.45;
+}
+.chart .dot {
+  fill: var(--series-1);
+  stroke: var(--surface-1);
+  stroke-width: 2;
+}
+.chart .dot-excluded {
+  fill: var(--surface-1);
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+}
+.chart .dot-flagged {
+  stroke: var(--critical);
+  stroke-width: 2;
+}
+@media (max-width: 1100px) {
+  .study-layout,
+  .study-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.study-badge {
+  margin-left: 6px;
+}

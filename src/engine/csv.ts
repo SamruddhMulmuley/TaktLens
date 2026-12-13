@@ -140,6 +140,10 @@ export function parseStationsCsv(text: string): CsvParseResult {
 
 export type ImportMode = 'replace' | 'merge';
 
+/** CSV rows carry no time studies; keep the existing station's study when its ID matches. */
+const withStudy = (s: Station, existing?: Station): Station =>
+  existing?.timeStudy ? { ...s, timeStudy: structuredClone(existing.timeStudy) } : { ...s };
+
 export interface ImportPlan {
   mode: ImportMode;
   added: Station[];
@@ -169,10 +173,10 @@ export function planImport(existing: Station[], incoming: Station[], mode: Impor
       updated,
       removed: existing.filter((s) => !incomingById.has(s.id)),
       unchanged: matched.filter((s) => same(s, existingById.get(s.id)!)),
-      result: incoming.map((s) => ({ ...s })),
+      result: incoming.map((s) => withStudy(s, existingById.get(s.id))),
     };
   }
-  const result = existing.map((s) => ({ ...(incomingById.get(s.id) ?? s) }));
+  const result = existing.map((s) => withStudy(incomingById.get(s.id) ?? s, s));
   for (const s of added) result.push({ ...s });
   return {
     mode,

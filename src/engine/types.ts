@@ -4,6 +4,8 @@
  * the engine converts to seconds internally.
  */
 
+import type { TimeStudy } from './timestudy';
+
 export interface Station {
   /** Stable identifier. Survives renames and reordering. */
   id: string;
@@ -15,6 +17,8 @@ export interface Station {
    * Assumes the work, staffing and material can actually support them.
    */
   resources: number;
+  /** Optional stopwatch time study backing the cycle time. */
+  timeStudy?: TimeStudy;
 }
 
 export interface LineConfig {

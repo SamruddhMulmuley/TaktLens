@@ -22,6 +22,24 @@ All durations are converted to seconds internally.
 - Assembly = 25,200 s ÷ 84 s = **300 units**. This is the minimum, so it is the constraint.
 - Gap = 300 − 360 = **−60** (shortfall)
 
+## Time study → standard time
+
+Each station can carry a stopwatch study: one reading per observed cycle, in seconds.
+
+| Quantity                                     | Formula                                                  | Demo (Assembly)             |
+| -------------------------------------------- | -------------------------------------------------------- | --------------------------- |
+| Mean observed time                           | Σ used readings ÷ n                                      | 750 ÷ 10 = 75 s             |
+| Normal time (NT)                             | mean × performance rating                                | 75 × 100% = 75 s            |
+| Standard time (ST), allowance on normal time | NT × (1 + A)                                             | 75 × 1.12 = 84 s            |
+| Standard time, allowance as share of shift   | NT ÷ (1 − A)                                             | —                           |
+| Readings needed                              | n′ = (t · s ÷ (e · x̄))², t with n − 1 degrees of freedom | (2.262 × 1.155 ÷ 3.75)² → 1 |
+
+- **Abnormal readings** are flagged when they fall outside Tukey fences (Q1 − 1.5·IQR, Q3 + 1.5·IQR), computed over all readings, once there are at least four. Flags are advice, not automatic: the analyst decides whether a cycle had a foreign element (exclude it) or is normal variation (keep it). In the demo, Assembly's 92 s cycle, where the operator dropped a fastener, is flagged and excluded. Including it raises the standard time to 85.7 s and cuts line capacity to 294.
+- **Sample size** uses Student's t rather than z, because studies are usually small. Beyond 30 degrees of freedom it falls back to z. Since t depends on n, n′ is an estimate to re-check as readings are added. The demo's Pack study has only 5 noisy readings and needs about 29.
+- **Standard time is applied explicitly.** The study never overwrites a cycle time silently. The analyst clicks _Use … s as cycle time_, rounded to 0.1 s, after seeing the effect on line capacity. Line Setup shows whether each cycle time matches its study.
+- **Allowances and planned losses.** The PF&D allowance covers personal needs, fatigue and unavoidable delays inside the cycle. Don't also deduct those delays as planned non-production time.
+- Time studies are kept through CSV imports (matched by station ID) and scenario snapshots. They are left out of share links to keep links short.
+
 ## Targets: what it would take
 
 | Quantity                               | Formula                                               | Demo (baseline)               |
