@@ -263,5 +263,9 @@ export function compareLines(baselineLine: LineConfig, scenarioLine: LineConfig)
 
 /** Deep copy a line so a snapshot cannot be mutated through shared references. */
 export function cloneLine(line: LineConfig): LineConfig {
-  return { ...line, stations: line.stations.map((s) => (s.timeStudy ? { ...s, timeStudy: structuredClone(s.timeStudy) } : { ...s })) };
+  return {
+    ...line,
+    stations: line.stations.map((s) => (s.timeStudy ? { ...s, timeStudy: structuredClone(s.timeStudy) } : { ...s })),
+    ...(line.elements ? { elements: line.elements.map((e) => ({ ...e, predecessors: [...e.predecessors] })) } : {}),
+  };
 }

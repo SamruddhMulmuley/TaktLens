@@ -40,6 +40,26 @@ Each station can carry a stopwatch study: one reading per observed cycle, in sec
 - **Allowances and planned losses.** The PF&D allowance covers personal needs, fatigue and unavoidable delays inside the cycle. Don't also deduct those delays as planned non-production time.
 - Time studies are kept through CSV imports (matched by station ID) and scenario snapshots. They are left out of share links to keep links short.
 
+## Line balancing
+
+A station's job can be broken into **work elements**: a time, a type (value-added, necessary non-value-added, waste), the elements that must be finished first, and the station it's assigned to. The balance is measured against takt by default, or against a custom cycle-time limit.
+
+| Quantity                     | Formula                                   | Demo: current → proposed |
+| ---------------------------- | ----------------------------------------- | ------------------------ |
+| Total work content           | Σ element times                           | 336 s                    |
+| Theoretical minimum stations | ⌈Σt ÷ takt⌉                               | ⌈336 ÷ 70⌉ = 5           |
+| Balance efficiency           | Σt ÷ (stations × slowest station)         | 80% → 96%                |
+| Balance delay                | 1 − efficiency                            | 20% → 4%                 |
+| Smoothness index             | √Σ(slowest station − station time)²       | 43.8 → 9.1               |
+| Positional weight (RPW)      | element time + time of all its successors | E1: 296 s                |
+
+- **Ranked positional weight** (Helgeson & Birnie) sorts elements by positional weight. It then fills one station at a time with the highest-ranked element whose predecessors are already placed and that still fits under the limit. Ties go to the longer element, then to list order. It is a heuristic: fast and explainable, but not guaranteed optimal.
+- **Applying a balance** keeps the line's stations in order, with their names, IDs, resources and time studies. Each station's cycle time becomes its new work content, rounded to 0.1 s. Extra stations are added as needed, and stations left empty are removed. The confirm dialog lists every change and the capacity effect.
+- **Element times are single-operator times.** Stations with parallel resources keep their resources, so capacity still divides cycle time by resources.
+- **Cycle time and work content can disagree.** For example, an element time is edited, or a cycle time comes from a time study. The view flags the gap, and _Use work content as cycle times_ resolves it. Capacity Analysis always uses the cycle times.
+- An element longer than the limit can't be balanced. The message says to split it or add a parallel resource.
+- Work elements are kept in scenario snapshots. Like time studies, they are left out of share links.
+
 ## Targets: what it would take
 
 | Quantity                               | Formula                                               | Demo (baseline)               |

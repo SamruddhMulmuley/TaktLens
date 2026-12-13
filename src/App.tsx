@@ -9,15 +9,17 @@ import { CsvImport } from './ui/CsvImport';
 import { LineEditor } from './ui/LineEditor';
 import { ScenariosView } from './ui/Scenarios';
 import { TimeStudyView } from './ui/TimeStudyView';
+import { BalancingView } from './ui/BalancingView';
 import { useFeedback } from './ui/feedback';
 
-type View = 'setup' | 'study' | 'analysis' | 'scenarios';
+type View = 'setup' | 'study' | 'balance' | 'analysis' | 'scenarios';
 
 const VIEWS: { id: View; label: string }[] = [
   { id: 'setup', label: '1 · Line Setup' },
   { id: 'study', label: '2 · Time Study' },
-  { id: 'analysis', label: '3 · Capacity Analysis' },
-  { id: 'scenarios', label: '4 · Scenario Comparison' },
+  { id: 'balance', label: '3 · Line Balancing' },
+  { id: 'analysis', label: '4 · Capacity Analysis' },
+  { id: 'scenarios', label: '5 · Scenario Comparison' },
 ];
 
 export default function App() {
@@ -154,6 +156,7 @@ export default function App() {
           </div>
         )}
         {view === 'study' && <TimeStudyView key={resetCount} line={state.line} onLineChange={setLine} />}
+        {view === 'balance' && <BalancingView key={resetCount} line={state.line} onLineChange={setLine} />}
         {view === 'analysis' && (
           <AnalysisView
             line={state.line}

@@ -91,9 +91,14 @@ describe('improvement path', () => {
 
 describe('share links', () => {
   const sc = demoScenarios('2026-01-01T00:00:00Z')[0];
-  // Share links carry capacity inputs only; time-study readings stay in the sender's browser.
+  // Share links carry capacity inputs only; time studies and work elements stay in the sender's browser.
   const strip = (l: LineConfig): LineConfig => ({
-    ...l,
+    name: l.name,
+    shiftMinutes: l.shiftMinutes,
+    breakMinutes: l.breakMinutes,
+    otherPlannedMinutes: l.otherPlannedMinutes,
+    demandUnits: l.demandUnits,
+    cycleTimesIncludeAllowances: l.cycleTimesIncludeAllowances,
     stations: l.stations.map((s) => ({ id: s.id, name: s.name, cycleTimeSec: s.cycleTimeSec, resources: s.resources })),
   });
   const shared = { name: sc.name, processChange: sc.processChange, baseline: strip(sc.baseline), line: strip(sc.line) };
@@ -101,6 +106,7 @@ describe('share links', () => {
   it('leaves time studies out of the link', () => {
     const r = decodeScenario(encodeScenario({ ...shared, baseline: sc.baseline, line: sc.line }));
     expect(r.ok && r.scenario.line.stations.some((s) => s.timeStudy)).toBe(false);
+    expect(r.ok && r.scenario.line.elements).toBeUndefined();
   });
 
   it('round-trips a scenario, including non-ASCII text', () => {

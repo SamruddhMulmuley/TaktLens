@@ -1,4 +1,5 @@
 import { cloneLine } from './capacity';
+import type { WorkElement } from './balance';
 import type { TimeStudy } from './timestudy';
 import type { LineConfig, Scenario } from './types';
 
@@ -39,6 +40,49 @@ export function demoStudies(): Record<string, TimeStudy> {
 }
 
 /**
+ * Demo work elements. Their totals per station equal the demo cycle times (55, 65, 84, 72, 60 s).
+ * With a 70 s takt, ranked positional weight rebalances them into 5 stations of at most 70 s,
+ * reaching 360 units per shift without new equipment.
+ */
+export function demoElements(): WorkElement[] {
+  const el = (
+    id: string,
+    name: string,
+    timeSec: number,
+    type: WorkElement['type'],
+    predecessors: string[],
+    stationId: string,
+  ): WorkElement => ({
+    id,
+    name,
+    timeSec,
+    type,
+    predecessors,
+    stationId,
+  });
+  return [
+    el('E1', 'Pick housing from tote', 8, 'NNVA', [], 'st-prep'),
+    el('E2', 'Deburr housing', 22, 'VA', ['E1'], 'st-prep'),
+    el('E3', 'Blow off chips', 10, 'NNVA', ['E2'], 'st-prep'),
+    el('E4', 'Walk housing to load cell', 15, 'NVA', ['E3'], 'st-prep'),
+    el('E5', 'Load housing into fixture', 12, 'NNVA', ['E4'], 'st-load'),
+    el('E6', 'Wait for fixture clamp', 10, 'NVA', ['E5'], 'st-load'),
+    el('E7', 'Install valve seat', 25, 'VA', ['E6'], 'st-load'),
+    el('E8', 'Install spring', 18, 'VA', ['E6'], 'st-load'),
+    el('E9', 'Pre-fit O-ring on stem', 14, 'VA', [], 'st-assembly'),
+    el('E10', 'Fit valve stem', 24, 'VA', ['E7', 'E8', 'E9'], 'st-assembly'),
+    el('E11', 'Search for cover fasteners', 16, 'NVA', [], 'st-assembly'),
+    el('E12', 'Torque cover bolts', 30, 'VA', ['E10', 'E11'], 'st-assembly'),
+    el('E13', 'Leak test', 40, 'NNVA', ['E12'], 'st-inspection'),
+    el('E14', 'Visual inspection', 20, 'NNVA', ['E12'], 'st-inspection'),
+    el('E15', 'Record results', 12, 'NNVA', ['E13', 'E14'], 'st-inspection'),
+    el('E16', 'Print label', 10, 'NNVA', [], 'st-pack'),
+    el('E17', 'Bag and box', 30, 'NNVA', ['E15'], 'st-pack'),
+    el('E18', 'Label and move to pallet', 20, 'NVA', ['E16', 'E17'], 'st-pack'),
+  ];
+}
+
+/**
  * Seeded demo line: 480-min shift, 60 min planned non-production
  * (30 min scheduled breaks + 30 min start-up meeting, planned changeover and cleanup),
  * demand 360 units -> net 420 min, takt 70 s/unit.
@@ -61,6 +105,7 @@ export function demoLine(): LineConfig {
       const study = demoStudies()[s.id];
       return study ? { ...s, timeStudy: study } : s;
     }),
+    elements: demoElements(),
   };
 }
 

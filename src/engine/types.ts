@@ -4,6 +4,7 @@
  * the engine converts to seconds internally.
  */
 
+import type { WorkElement } from './balance';
 import type { TimeStudy } from './timestudy';
 
 export interface Station {
@@ -36,6 +37,8 @@ export interface LineConfig {
   cycleTimesIncludeAllowances: boolean;
   /** Sequential order: index 0 is the first station. */
   stations: Station[];
+  /** Optional work elements for line balancing, each assigned to a station. */
+  elements?: WorkElement[];
 }
 
 export interface ValidationIssue {

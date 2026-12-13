@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { cloneLine } from './engine/capacity';
 import { demoLine, demoScenarios } from './engine/demo';
+import type { WorkElement } from './engine/balance';
 import { defaultTimeStudy, type TimeStudy } from './engine/timestudy';
 import type { LineConfig, Scenario, Station } from './engine/types';
 
@@ -39,6 +40,17 @@ function sanitizeStudy(t: unknown): TimeStudy | undefined {
   };
 }
 
+function sanitizeElement(e: Partial<WorkElement>): WorkElement {
+  return {
+    id: String(e?.id ?? ''),
+    name: String(e?.name ?? ''),
+    timeSec: num(e?.timeSec),
+    type: e?.type === 'VA' || e?.type === 'NVA' ? e.type : 'NNVA',
+    predecessors: Array.isArray(e?.predecessors) ? e.predecessors.map(String) : [],
+    stationId: typeof e?.stationId === 'string' ? e.stationId : null,
+  };
+}
+
 function sanitizeStation(s: Partial<Station>): Station {
   const timeStudy = sanitizeStudy(s.timeStudy);
   return {
@@ -59,6 +71,7 @@ function sanitizeLine(l: Partial<LineConfig>): LineConfig {
     demandUnits: num(l.demandUnits),
     cycleTimesIncludeAllowances: Boolean(l.cycleTimesIncludeAllowances),
     stations: Array.isArray(l.stations) ? l.stations.map(sanitizeStation) : [],
+    ...(Array.isArray(l.elements) ? { elements: l.elements.map(sanitizeElement) } : {}),
   };
 }
 

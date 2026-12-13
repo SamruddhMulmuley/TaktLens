@@ -31,8 +31,11 @@ The seeded line is a 480-min shift with 60 min of planned non-production time an
 
 The lesson of Scenario A is the point of the tool: **improving the bottleneck exposes the next one.**
 
+There is also a route with no new equipment. The line has 336 s of work, which needs at least ⌈336 ÷ 70⌉ = 5 stations, and it already has 5. The work is just badly distributed: balance efficiency is 80%. **Line Balancing** moves work elements between stations without breaking any precedence constraint. Its proposal (67 / 67 / 70 / 70 / 62 s) is 96% efficient and meets the 360 demand.
+
 ## Features
 
+- **Line balancing.** Break each station's job into work elements with their times, value-added / necessary / waste type, and the elements that must come first. A Yamazumi chart stacks the work against takt. The ranked-positional-weight heuristic proposes a precedence-feasible balance, compared side by side on balance efficiency, balance delay, smoothness index and theoretical minimum stations. Apply it in one click. Precedence loops, work placed before its predecessors, and cycle times that no longer match the assigned work are all flagged.
 - **Time study → standard time.** Type or paste stopwatch readings for a station. TaktLens computes the mean, normal time (× performance rating) and standard time (× PF&D allowance). It flags abnormal cycles with Tukey fences and checks whether you've taken enough readings (n′ from the t distribution). One click applies the standard time to the station, with a preview of what that does to line capacity.
 - **Drag to test an idea.** Drag any station's bar on the chart (or focus it and press ↑/↓) to try a faster cycle time. The whole line is recalculated live, the ◆ constraint marker jumps to the new bottleneck, and the bar snaps to takt when you drop it nearby. Save the what-if as a scenario when it's worth keeping.
 - **What it would take.** For every station above takt: the seconds to cut, the parallel resources that would close the gap, and the overtime that would cover it without process changes.
@@ -83,7 +86,7 @@ npm run dev
 
 ## Roadmap
 
-Next up: line balancing with work elements, precedence constraints and a Yamazumi chart. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Next up: the showcase (README GIF, case study, demo video script). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## About
 

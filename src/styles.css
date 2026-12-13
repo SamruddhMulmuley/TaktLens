@@ -10,6 +10,7 @@
   --accent-soft: #e6f0fc;
   --series-1: #257de0;
   --series-2: #f47230;
+  --series-3: #00b894;
   --good: #0aac23;
   --good-text: #006c10;
   --warning: #fbb315;
@@ -45,6 +46,7 @@
     --accent-soft: #1b2a3d;
     --series-1: #338ced;
     --series-2: #e76624;
+    --series-3: #00a888;
     --good-text: #4fd264;
     --warning-text: #fbb315;
     --critical-text: #f27273;
@@ -1070,4 +1072,60 @@ select {
 }
 .study-badge {
   margin-left: 6px;
+}
+
+/* Line balancing */
+.chart .yz-seg {
+  transition: opacity 120ms;
+}
+.chart g:hover > .yz-seg {
+  opacity: 0.85;
+}
+.chart .yz-label {
+  fill: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.balance-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.balance-compare .chart svg {
+  max-height: 320px;
+}
+.metric-table td:first-child {
+  color: var(--text-secondary);
+}
+.elements-table input[type='text'].el-name {
+  width: 100%;
+  min-width: 160px;
+}
+.elements-table input.preds {
+  width: 110px;
+  font-family: 'SF Mono', Menlo, monospace;
+  font-size: 12.5px;
+}
+.elements-table select {
+  padding: 4px 6px;
+}
+.type-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.limit-field {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+@media (max-width: 1100px) {
+  .balance-compare {
+    grid-template-columns: 1fr;
+  }
 }
