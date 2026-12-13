@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react';
-import { analyzeLine } from './engine/capacity';
+import { useEffect, useMemo, useState } from 'react';
+import { analyzeLine, cloneLine, diffLines } from './engine/capacity';
+import { decodeScenario, tokenFromHash } from './engine/share';
+import type { LineConfig, Scenario } from './engine/types';
 import { n } from './engine/explain';
-import { useAppState } from './store';
+import { newId, useAppState } from './store';
 import { AnalysisView } from './ui/Analysis';
 import { CsvImport } from './ui/CsvImport';
 import { LineEditor } from './ui/LineEditor';
@@ -17,10 +19,57 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 export default function App() {
-  const { state, setLine, saveScenario, deleteScenario, resetToDemo } = useAppState();
+  const { state, setLine, saveScenario, deleteScenario, resetToDemo, setPath } = useAppState();
   const [view, setView] = useState<View>('analysis');
   const [resetCount, setResetCount] = useState(0);
   const { confirm, toast } = useFeedback();
+  const [overrides, setOverrides] = useState<Record<string, number>>({});
+  const [focusScenarioId, setFocusScenarioId] = useState<string | null>(null);
+  const [incoming, setIncoming] = useState<Scenario | null>(null);
+  const [scenarioViewKey, setScenarioViewKey] = useState(0);
+
+  // Open a scenario shared via URL fragment (#s=...), on load or when a link is pasted into an open tab.
+  useEffect(() => {
+    const openFromHash = () => {
+      const token = tokenFromHash(window.location.hash);
+      if (!token) return;
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      const r = decodeScenario(token);
+      if (!r.ok) {
+        toast(r.error, 'error');
+        return;
+      }
+      const now = new Date().toISOString();
+      setIncoming({ id: newId('sc'), ...r.scenario, createdAt: now, updatedAt: now });
+      setScenarioViewKey((k) => k + 1);
+      setView('scenarios');
+    };
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => window.removeEventListener('hashchange', openFromHash);
+  }, [toast]);
+
+  const saveWhatIf = (whatIfLine: LineConfig) => {
+    const changes = diffLines(state.line, whatIfLine);
+    const changed = whatIfLine.stations.filter((s) => state.line.stations.find((b) => b.id === s.id)?.cycleTimeSec !== s.cycleTimeSec);
+    const now = new Date().toISOString();
+    const sc: Scenario = {
+      id: newId('sc'),
+      name: `What-if: ${changed.map((s) => s.name).join(' + ')}`,
+      processChange: changes.join('; '),
+      baseline: cloneLine(state.line),
+      line: cloneLine(whatIfLine),
+      createdAt: now,
+      updatedAt: now,
+    };
+    saveScenario(sc);
+    setOverrides({});
+    setIncoming(null);
+    setFocusScenarioId(sc.id);
+    setScenarioViewKey((k) => k + 1);
+    setView('scenarios');
+    toast(`Saved "${sc.name}" as a scenario.`);
+  };
   const analysis = useMemo(() => analyzeLine(state.line), [state.line]);
 
   return (
@@ -63,6 +112,9 @@ export default function App() {
             if (ok) {
               resetToDemo();
               setResetCount((c) => c + 1);
+              setOverrides({});
+              setIncoming(null);
+              setFocusScenarioId(null);
               toast('Demo line and scenarios restored.');
             }
           }}
@@ -99,9 +151,31 @@ export default function App() {
             />
           </div>
         )}
-        {view === 'analysis' && <AnalysisView line={state.line} analysis={analysis} />}
+        {view === 'analysis' && (
+          <AnalysisView
+            line={state.line}
+            analysis={analysis}
+            overrides={overrides}
+            onOverridesChange={setOverrides}
+            onSaveWhatIf={saveWhatIf}
+          />
+        )}
         {view === 'scenarios' && (
-          <ScenariosView key={resetCount} line={state.line} scenarios={state.scenarios} onSave={saveScenario} onDelete={deleteScenario} />
+          <ScenariosView
+            key={`${resetCount}-${scenarioViewKey}`}
+            line={state.line}
+            scenarios={state.scenarios}
+            onSave={(sc) => {
+              saveScenario(sc);
+              if (incoming?.id === sc.id) setIncoming(null);
+              setFocusScenarioId(sc.id);
+            }}
+            onDelete={deleteScenario}
+            path={state.path}
+            onPathChange={setPath}
+            initialId={focusScenarioId}
+            incoming={incoming}
+          />
         )}
       </main>
       <footer className="footer small muted">Deterministic steady-state model · data stored only in this browser (localStorage)</footer>

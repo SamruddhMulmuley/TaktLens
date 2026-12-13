@@ -7,19 +7,29 @@ import { GapText, TraceBox } from './Analysis';
 import { LineEditor } from './LineEditor';
 import { StationChart } from './StationChart';
 import { useFeedback } from './feedback';
+import { PathPanel } from './PathPanel';
+import { shareUrl } from '../engine/share';
 
 interface Props {
   line: LineConfig;
   scenarios: Scenario[];
   onSave: (s: Scenario) => void;
   onDelete: (id: string) => void;
+  path: string[];
+  onPathChange: (ids: string[]) => void;
+  /** Scenario to open first (e.g. one just saved from a what-if). */
+  initialId?: string | null;
+  /** Unsaved scenario opened from a shared link. */
+  incoming?: Scenario | null;
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export function ScenariosView({ line, scenarios, onSave, onDelete }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(scenarios[0]?.id ?? null);
-  const [draft, setDraft] = useState<Scenario | null>(() => (scenarios[0] ? structuredClone(scenarios[0]) : null));
+export function ScenariosView({ line, scenarios, onSave, onDelete, path, onPathChange, initialId, incoming }: Props) {
+  const initial = incoming ?? scenarios.find((s) => s.id === initialId) ?? scenarios[0] ?? null;
+  const [selectedId, setSelectedId] = useState<string | null>(initial?.id ?? null);
+  const [draft, setDraft] = useState<Scenario | null>(() => (initial ? structuredClone(initial) : null));
+  const fromLink = !!incoming && draft?.id === incoming.id && !scenarios.some((s) => s.id === incoming.id);
 
   const saved = scenarios.find((s) => s.id === draft?.id) ?? null;
   const dirty = draft !== null && (!saved || !sameJson({ ...saved, updatedAt: '' }, { ...draft, updatedAt: '' }));
@@ -70,152 +80,197 @@ export function ScenariosView({ line, scenarios, onSave, onDelete }: Props) {
   const comparison = useMemo(() => (draft ? compareLines(draft.baseline, draft.line) : null), [draft]);
   const baselineDrift = draft ? diffLines(draft.baseline, line) : [];
 
+  const copyLink = async () => {
+    if (!draft) return;
+    const url = shareUrl(
+      { name: draft.name, processChange: draft.processChange, baseline: draft.baseline, line: draft.line },
+      window.location.href,
+    );
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Share link copied. Anyone with the link can open this scenario in their browser.');
+    } catch {
+      toast("Couldn't copy the link. Your browser blocked clipboard access.", 'error');
+    }
+  };
+
   return (
-    <div className="scenario-layout">
-      <aside className="panel scenario-list">
-        <h3>Saved scenarios</h3>
-        <button className="btn btn-primary block" onClick={() => createFrom(line, line, `Scenario ${scenarios.length + 1}`)}>
-          + New from current line
-        </button>
-        {scenarios.length === 0 && <p className="empty small">No saved scenarios yet.</p>}
-        <ul>
-          {scenarios.map((s) => {
-            const c = compareLines(s.baseline, s.line);
-            return (
-              <li key={s.id}>
-                <button className={`scenario-item ${s.id === selectedId ? 'active' : ''}`} onClick={() => open(s)}>
-                  <span className="scenario-name">{s.name}</span>
-                  <span className="small muted">
-                    {c.scenario.lineCapacityUnits ?? '—'} units · <GapText gap={c.scenario.demandGap} />
-                  </span>
+    <>
+      <PathPanel scenarios={scenarios} path={path} onPathChange={onPathChange} defaultOpen={!initialId && !incoming} />
+      <div className="scenario-layout">
+        <aside className="panel scenario-list">
+          <h3>Saved scenarios</h3>
+          <button className="btn btn-primary block" onClick={() => createFrom(line, line, `Scenario ${scenarios.length + 1}`)}>
+            + New from current line
+          </button>
+          {scenarios.length === 0 && <p className="empty small">No saved scenarios yet.</p>}
+          <ul>
+            {scenarios.map((s) => {
+              const c = compareLines(s.baseline, s.line);
+              return (
+                <li key={s.id}>
+                  <button className={`scenario-item ${s.id === selectedId ? 'active' : ''}`} onClick={() => open(s)}>
+                    <span className="scenario-name">{s.name}</span>
+                    <span className="small muted">
+                      {c.scenario.lineCapacityUnits ?? '—'} units · <GapText gap={c.scenario.demandGap} />
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {draft && !saved && (
+              <li>
+                <button className="scenario-item active">
+                  <span className="scenario-name">{draft.name || 'Untitled'}</span>
+                  <span className="small muted">Unsaved</span>
                 </button>
               </li>
-            );
-          })}
-          {draft && !saved && (
-            <li>
-              <button className="scenario-item active">
-                <span className="scenario-name">{draft.name || 'Untitled'}</span>
-                <span className="small muted">Unsaved</span>
-              </button>
-            </li>
-          )}
-        </ul>
-      </aside>
+            )}
+          </ul>
+        </aside>
 
-      {!draft || !comparison ? (
-        <div className="panel empty">Create a scenario from the current line to test an improvement.</div>
-      ) : (
-        <div className="scenario-main">
-          <section className="panel">
-            <div className="panel-head">
-              <div className="scenario-title">
-                <input
-                  type="text"
-                  className="title-input"
-                  value={draft.name}
-                  aria-label="Scenario name"
-                  placeholder="Scenario name"
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-                {dirty ? <span className="tag tag-warn">● Unsaved changes</span> : <span className="tag">✓ Saved</span>}
+        {!draft || !comparison ? (
+          <div className="panel empty">Create a scenario from the current line to test an improvement.</div>
+        ) : (
+          <div className="scenario-main">
+            {fromLink && (
+              <div className="alert alert-ok shared-banner">
+                <span>🔗 Opened from a shared link. It isn't saved in this browser yet.</span>
               </div>
-              <div className="btn-row">
-                <button
-                  className="btn btn-primary"
-                  disabled={!dirty || !draft.name.trim()}
-                  onClick={() => {
-                    onSave(draft);
-                    toast(`Saved "${draft.name}".`);
-                  }}
-                >
-                  Save scenario
-                </button>
-                {dirty && saved && (
-                  <button className="btn" onClick={() => setDraft(structuredClone(saved))}>
-                    Revert
-                  </button>
-                )}
-                <button
-                  className="btn"
-                  title="Start a new scenario from this one's edited line, keeping the same frozen baseline"
-                  onClick={() => createFrom(draft.baseline, draft.line, `${draft.name} (copy)`, draft.processChange)}
-                >
-                  Duplicate
-                </button>
-                <button
-                  className="btn"
-                  title="Start a new scenario whose baseline is this scenario's result"
-                  onClick={() => createFrom(draft.line, draft.line, `Next step after ${draft.name}`)}
-                >
-                  Build on this
-                </button>
-                {saved && (
+            )}
+            <section className="panel">
+              <div className="panel-head">
+                <div className="scenario-title">
+                  <input
+                    type="text"
+                    className="title-input"
+                    value={draft.name}
+                    aria-label="Scenario name"
+                    placeholder="Scenario name"
+                    onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                  />
+                  {dirty ? <span className="tag tag-warn">● Unsaved changes</span> : <span className="tag">✓ Saved</span>}
+                </div>
+                <div className="btn-row">
                   <button
-                    className="btn btn-danger"
-                    onClick={async () => {
-                      const ok = await confirm({
-                        title: 'Delete scenario?',
-                        message: `"${saved.name}" will be permanently deleted from this browser. This cannot be undone.`,
-                        confirmLabel: 'Delete scenario',
-                        danger: true,
-                      });
-                      if (ok) {
-                        onDelete(saved.id);
-                        setDraft(null);
-                        setSelectedId(null);
-                        toast(`Deleted "${saved.name}".`, 'info');
-                      }
+                    className="btn btn-primary"
+                    disabled={!dirty || !draft.name.trim()}
+                    onClick={() => {
+                      onSave(draft);
+                      toast(`Saved "${draft.name}".`);
                     }}
                   >
-                    Delete
+                    Save scenario
                   </button>
-                )}
+                  {dirty && saved && (
+                    <button className="btn" onClick={() => setDraft(structuredClone(saved))}>
+                      Revert
+                    </button>
+                  )}
+                  <button className="btn" title="Copy a link that opens this scenario in any browser" onClick={copyLink}>
+                    🔗 Copy link
+                  </button>
+                  <button
+                    className="btn"
+                    title="Start a new scenario from this one's edited line, keeping the same frozen baseline"
+                    onClick={() => createFrom(draft.baseline, draft.line, `${draft.name} (copy)`, draft.processChange)}
+                  >
+                    Duplicate
+                  </button>
+                  <button
+                    className="btn"
+                    title="Start a new scenario whose baseline is this scenario's result"
+                    onClick={() => createFrom(draft.line, draft.line, `Next step after ${draft.name}`)}
+                  >
+                    Build on this
+                  </button>
+                  {saved && (
+                    <button
+                      className="btn btn-danger"
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: 'Delete scenario?',
+                          message: `"${saved.name}" will be permanently deleted from this browser. This cannot be undone.`,
+                          confirmLabel: 'Delete scenario',
+                          danger: true,
+                        });
+                        if (ok) {
+                          onDelete(saved.id);
+                          setDraft(null);
+                          setSelectedId(null);
+                          toast(`Deleted "${saved.name}".`, 'info');
+                        }
+                      }}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-            <label className="field wide">
-              <span className="field-label">Proposed process change</span>
-              <textarea
-                rows={2}
-                value={draft.processChange}
-                placeholder="e.g. Quick-change fixture at Assembly reduces cycle time from 84 s to 70 s"
-                onChange={(e) => setDraft({ ...draft, processChange: e.target.value })}
-              />
-            </label>
-            <p className="small muted">
-              Baseline snapshot: <strong>{draft.baseline.name}</strong>, frozen {new Date(draft.createdAt).toLocaleString()}.
-              {baselineDrift.length > 0 && (
-                <span className="drift">
-                  {' '}
-                  The current line has changed since ({baselineDrift.length} {baselineDrift.length === 1 ? 'difference' : 'differences'});
-                  this comparison still uses the snapshot.
-                </span>
-              )}
-            </p>
-          </section>
+              <label className="field wide">
+                <span className="field-label">Proposed process change</span>
+                <textarea
+                  rows={2}
+                  value={draft.processChange}
+                  placeholder="e.g. Quick-change fixture at Assembly reduces cycle time from 84 s to 70 s"
+                  onChange={(e) => setDraft({ ...draft, processChange: e.target.value })}
+                />
+              </label>
+              <p className="small muted">
+                Baseline snapshot: <strong>{draft.baseline.name}</strong>, frozen {new Date(draft.createdAt).toLocaleString()}.
+                {baselineDrift.length > 0 && (
+                  <span className="drift">
+                    {' '}
+                    The current line has changed since ({baselineDrift.length} {baselineDrift.length === 1 ? 'difference' : 'differences'});
+                    this comparison still uses the snapshot.
+                  </span>
+                )}
+              </p>
+            </section>
 
-          <ComparisonPanel c={comparison} baselineLine={draft.baseline} scenarioLine={draft.line} />
-
-          <details className="panel" open>
-            <summary>
-              <h3 className="inline">Edit scenario inputs</h3>{' '}
-              <span className="small muted">— change cycle times, recover planned time, or add a parallel resource</span>
-            </summary>
-            <LineEditor
-              line={draft.line}
-              onChange={(l) => setDraft({ ...draft, line: l })}
-              issues={comparison.scenario.issues}
-              compareTo={draft.baseline}
-              showLineName={false}
+            <ComparisonPanel
+              c={comparison}
+              baselineLine={draft.baseline}
+              scenarioLine={draft.line}
+              onCycleChange={(id, v) =>
+                setDraft({
+                  ...draft,
+                  line: { ...draft.line, stations: draft.line.stations.map((x) => (x.id === id ? { ...x, cycleTimeSec: v } : x)) },
+                })
+              }
             />
-          </details>
-        </div>
-      )}
-    </div>
+
+            <details className="panel" open>
+              <summary>
+                <h3 className="inline">Edit scenario inputs</h3>{' '}
+                <span className="small muted">— change cycle times, recover planned time, or add a parallel resource</span>
+              </summary>
+              <LineEditor
+                line={draft.line}
+                onChange={(l) => setDraft({ ...draft, line: l })}
+                issues={comparison.scenario.issues}
+                compareTo={draft.baseline}
+                showLineName={false}
+              />
+            </details>
+          </div>
+        )}
+      </div>
+    </>
   );
 }
 
-function ComparisonPanel({ c, baselineLine, scenarioLine }: { c: ScenarioComparison; baselineLine: LineConfig; scenarioLine: LineConfig }) {
+function ComparisonPanel({
+  c,
+  baselineLine,
+  scenarioLine,
+  onCycleChange,
+}: {
+  c: ScenarioComparison;
+  baselineLine: LineConfig;
+  scenarioLine: LineConfig;
+  onCycleChange: (stationId: string, cycleTimeSec: number) => void;
+}) {
   const [showCalc, setShowCalc] = useState(false);
   const b = c.baseline;
   const s = c.scenario;
@@ -344,7 +399,9 @@ function ComparisonPanel({ c, baselineLine, scenarioLine }: { c: ScenarioCompari
             { label: 'Baseline', analysis: b },
             { label: 'Scenario', analysis: s },
           ]}
+          editing={{ seriesIndex: 1, onChange: onCycleChange }}
         />
+        <p className="small muted chart-hint">Drag an orange bar (or focus it and press ↑/↓) to edit the scenario's cycle time.</p>
         <table className="grid-table compact">
           <thead>
             <tr>

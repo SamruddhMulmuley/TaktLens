@@ -33,6 +33,11 @@ The lesson of Scenario A is the point of the tool: **improving the bottleneck ex
 
 ## Features
 
+- **Drag to test an idea.** Drag any station's bar on the chart (or focus it and press ↑/↓) to try a faster cycle time. The whole line is recalculated live, the ◆ constraint marker jumps to the new bottleneck, and the bar snaps to takt when you drop it nearby. Save the what-if as a scenario when it's worth keeping.
+- **What it would take.** For every station above takt: the seconds to cut, the parallel resources that would close the gap, and the overtime that would cover it without process changes.
+- **Improvement path.** A waterfall of chained scenarios (300 → 350 → 360) that shows where the constraint moved at each step.
+- **Share links.** Copy a link that opens a scenario in anyone's browser. The data travels in the URL fragment, which is never sent to a server.
+
 - **Line Setup.** Set the shift, breaks, planned downtime and demand. Add, edit, reorder and remove stations, with an option for parallel resources at a station. CSV import shows a preview, line-numbered errors, and the number of stations that will be added, updated or removed.
 - **Capacity Analysis.** A plain-language verdict, the takt and capacity figures, a station-load chart against a takt line, and a _Show calculation_ trace for every number.
 - **Scenario Comparison.** Each scenario keeps a frozen copy of the baseline and shows the change in output, the new gap, and whether the constraint _moved_, _stayed_ or is _shared_. Scenarios are named, saved, and still there after a refresh.
@@ -45,13 +50,13 @@ The lesson of Scenario A is the point of the tool: **improving the bottleneck ex
 | UI                 | React 18, TypeScript, hand-built SVG chart                                            |
 | Calculation engine | Pure TypeScript in [`src/engine/`](src/engine). No UI dependencies, fully unit-tested |
 | Persistence        | `localStorage`, versioned and sanitized on load. There is no backend by design        |
-| Tests              | Vitest (36 engine tests), Playwright (8 end-to-end acceptance flows)                  |
+| Tests              | Vitest (51 engine tests), Playwright (15 end-to-end flows)                            |
 | Tooling            | Vite, ESLint, Prettier, GitHub Actions CI, GitHub Pages                               |
 
 ```
 src/
-  engine/        capacity.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
-  ui/            LineEditor · Analysis · Scenarios · StationChart · CsvImport · feedback
+  engine/        capacity.ts · targets.ts · share.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
+  ui/            LineEditor · Analysis · Scenarios · StationChart · PathPanel · PathChart · CsvImport · feedback
   store.ts       state + localStorage persistence
 e2e/             Playwright acceptance tests
 docs/            model.md · ROADMAP.md
@@ -77,7 +82,7 @@ npm run dev
 
 ## Roadmap
 
-Next up: drag-to-edit cycle times on the chart, time-study analysis (observations → standard time), and line balancing with precedence constraints and a Yamazumi chart. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Next up: time-study analysis (observations → standard time), then line balancing with precedence constraints and a Yamazumi chart. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## About
 

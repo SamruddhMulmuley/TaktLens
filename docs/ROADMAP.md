@@ -6,8 +6,8 @@ TaktLens is built in batches. Each batch lands as its own commit or pull request
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | **V1**                        | Capacity engine, line setup, capacity analysis, scenario comparison, CSV import, local persistence                                                                                  | ✅ Done |
 | **1. Foundation + live demo** | ESLint/Prettier, Playwright end-to-end tests, GitHub Actions CI, GitHub Pages deploy, in-app dialogs and toasts, LICENSE, docs                                                      | ✅ Done |
-| **2. The hook**               | Drag chart bars to change cycle time, animated constraint jump, improvement waterfall (300 → 350 → 360), per-station "needed to hit takt" targets, shareable scenario links         | Next    |
-| **3. Time study**             | Observations → mean, performance rating, PF&D allowance → standard time, feeding station cycle time; sample-size adequacy check; outlier flags                                      | Planned |
+| **2. The hook**               | Drag chart bars to change cycle time, animated constraint jump, improvement waterfall (300 → 350 → 360), per-station "needed to hit takt" targets, shareable scenario links         | ✅ Done |
+| **3. Time study**             | Observations → mean, performance rating, PF&D allowance → standard time, feeding station cycle time; sample-size adequacy check; outlier flags                                      | Next    |
 | **4. Line balancing**         | Work elements with precedence constraints, ranked-positional-weight auto-balance, balance efficiency, balance delay, smoothness index, theoretical minimum stations, Yamazumi chart | Planned |
 | **5. Showcase**               | README GIF and screenshots, case study write-up, demo video script, LinkedIn post                                                                                                   | Planned |
 

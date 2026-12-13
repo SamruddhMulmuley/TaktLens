@@ -9,10 +9,12 @@ export interface AppState {
   version: 1;
   line: LineConfig;
   scenarios: Scenario[];
+  /** Ordered scenario IDs shown in the improvement path (baseline → step 1 → step 2 ...). */
+  path: string[];
 }
 
 export function demoState(): AppState {
-  return { version: 1, line: demoLine(), scenarios: demoScenarios() };
+  return { version: 1, line: demoLine(), scenarios: demoScenarios(), path: ['sc-demo-a', 'sc-demo-b'] };
 }
 
 /** JSON turns NaN into null; coerce back to NaN so validation reports it instead of crashing. */
@@ -50,6 +52,7 @@ export function loadState(): AppState {
         baseline: sanitizeLine(s.baseline),
         line: sanitizeLine(s.line),
       })),
+      path: Array.isArray(parsed.path) ? parsed.path.filter((x: unknown) => typeof x === 'string') : [],
     };
   } catch {
     return demoState();
@@ -72,10 +75,14 @@ export function useAppState() {
       }),
     [],
   );
-  const deleteScenario = useCallback((id: string) => setState((s) => ({ ...s, scenarios: s.scenarios.filter((x) => x.id !== id) })), []);
+  const deleteScenario = useCallback(
+    (id: string) => setState((s) => ({ ...s, scenarios: s.scenarios.filter((x) => x.id !== id), path: s.path.filter((x) => x !== id) })),
+    [],
+  );
+  const setPath = useCallback((path: string[]) => setState((s) => ({ ...s, path })), []);
   const resetToDemo = useCallback(() => setState(demoState()), []);
 
-  return { state, setLine, saveScenario, deleteScenario, resetToDemo };
+  return { state, setLine, saveScenario, deleteScenario, resetToDemo, setPath };
 }
 
 export function newId(prefix: string): string {

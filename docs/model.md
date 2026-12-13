@@ -22,6 +22,21 @@ All durations are converted to seconds internally.
 - Assembly = 25,200 s ÷ 84 s = **300 units**. This is the minimum, so it is the constraint.
 - Gap = 300 − 360 = **−60** (shortfall)
 
+## Targets: what it would take
+
+| Quantity                               | Formula                                               | Demo (baseline)               |
+| -------------------------------------- | ----------------------------------------------------- | ----------------------------- |
+| Target cycle per station               | takt × resources                                      | 70 s                          |
+| Reduction needed                       | max(0, cycle − target)                                | Assembly 14 s, Inspection 2 s |
+| Parallel resources needed              | ⌈cycle ÷ takt⌉                                        | Assembly 2                    |
+| Extra minutes at the constraint's pace | (demand × slowest effective cycle − net seconds) ÷ 60 | 84 min                        |
+
+The reductions are listed together because fixing only the worst station moves the constraint to the next one. In the demo, cutting Assembly alone leaves the line 10 units short because Inspection becomes the constraint.
+
+## Improvement path
+
+The path is a list of complete line states: the baseline, then each chosen scenario in order. Steps are never added together. Each step's change compares it with the step before. A scenario should therefore include the earlier changes it builds on, the way Scenario B includes Scenario A's fixture.
+
 ## Assumptions
 
 - One product moves through the stations in a fixed sequence.
