@@ -101,9 +101,9 @@ describe('seeded demo — time recovery (15 min)', () => {
 });
 
 describe('demo scenarios fixture', () => {
-  it('ships three scenarios with frozen baselines', () => {
+  it('ships four scenarios with frozen baselines', () => {
     const sc = demoScenarios('2026-01-01T00:00:00Z');
-    expect(sc.map((s) => compareLines(s.baseline, s.line).scenario.lineCapacityUnits)).toEqual([350, 360, 310]);
+    expect(sc.map((s) => compareLines(s.baseline, s.line).scenario.lineCapacityUnits)).toEqual([350, 360, 310, 360]);
   });
 });
 

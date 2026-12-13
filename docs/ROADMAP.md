@@ -11,10 +11,11 @@ TaktLens is built in batches. Each batch lands as its own commit or pull request
 | **4. Line balancing**         | Work elements with precedence constraints, ranked-positional-weight auto-balance, balance efficiency, balance delay, smoothness index, theoretical minimum stations, Yamazumi chart | ✅ Done |
 | **5. Showcase**               | README GIF and screenshots, case study write-up, demo video script, LinkedIn post                                                                                                   | ✅ Done |
 | **6. Smoothness**             | Undo/redo instead of confirm dialogs, animated numbers and bars, no layout jumps, drag-and-drop work elements on the Yamazumi chart, keyboard shortcuts, first-visit tour           | ✅ Done |
+| **7. Variability and value**  | Monte Carlo shift simulation with cycle-time variation and finite buffers (blocking, starvation), cost and payback per scenario, live stopwatch for time studies                    | ✅ Done |
 
 ## Later, if ever
 
-- Monte Carlo simulation with cycle-time distributions and buffers between stations (blocking and starvation)
+- Breakdowns (MTBF/MTTR) and scrap in the simulation
 - Mixed-product sequencing
 - Yield/scrap and OEE factors
 - Multi-line workspaces

@@ -10,6 +10,7 @@ import { LineEditor } from './ui/LineEditor';
 import { ScenariosView } from './ui/Scenarios';
 import { TimeStudyView } from './ui/TimeStudyView';
 import { BalancingView } from './ui/BalancingView';
+import { SimulationView } from './ui/SimulationView';
 import { useFeedback } from './ui/feedback';
 import { UndoContext } from './ui/undo';
 import { AnimatedNumber } from './ui/motion';
@@ -17,7 +18,7 @@ import { ShortcutsDialog } from './ui/Shortcuts';
 import { KeyboardIcon, RedoIcon, UndoIcon } from './ui/icons';
 import { Tour, type TourStep } from './ui/Tour';
 
-type View = 'setup' | 'study' | 'balance' | 'analysis' | 'scenarios';
+type View = 'setup' | 'study' | 'balance' | 'analysis' | 'scenarios' | 'simulation';
 
 const TOUR_KEY = 'taktlens.tour.v1';
 
@@ -61,6 +62,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: 'balance', label: '3 · Line Balancing' },
   { id: 'analysis', label: '4 · Capacity Analysis' },
   { id: 'scenarios', label: '5 · Scenario Comparison' },
+  { id: 'simulation', label: '6 · Simulation' },
 ];
 
 export default function App() {
@@ -340,6 +342,7 @@ export default function App() {
             )}
             {view === 'study' && <TimeStudyView key={resetCount} line={state.line} onLineChange={setLine} />}
             {view === 'balance' && <BalancingView key={resetCount} line={state.line} onLineChange={setLine} />}
+            {view === 'simulation' && <SimulationView key={resetCount} line={state.line} scenarios={state.scenarios} />}
             {view === 'analysis' && (
               <AnalysisView
                 line={state.line}
@@ -359,6 +362,9 @@ export default function App() {
                   if (incoming?.id === sc.id) setIncoming(null);
                   setFocusScenarioId(sc.id);
                 }}
+                onEconomicsChange={(economics) =>
+                  setLine({ ...state.line, economics }, { label: 'Change unit economics', group: 'economics' })
+                }
                 onDelete={(id: string, name: string) => {
                   deleteScenario(id, name);
                   toast(`Deleted "${name}".`, 'info', { label: 'Undo', onClick: () => historyStep('undo') });

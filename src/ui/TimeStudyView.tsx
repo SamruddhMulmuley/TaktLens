@@ -13,6 +13,7 @@ import {
 import type { LineConfig, Station } from '../engine/types';
 import { Kpi } from './Analysis';
 import { Field, NumberField } from './fields';
+import { Stopwatch } from './Stopwatch';
 import { useFeedback } from './feedback';
 import { useUndo } from './undo';
 import type { ChangeOptions } from '../store';
@@ -252,6 +253,7 @@ function StudyEditor({
               Add readings
             </button>
           </div>
+          <Stopwatch onLap={(value) => set({ observations: [...study.observations, { value, excluded: false }] })} />
           {study.observations.length === 0 ? (
             <p className="empty small">No readings yet. Time one unit at a time, from the same start and end points every cycle.</p>
           ) : (

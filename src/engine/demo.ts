@@ -1,5 +1,6 @@
 import { cloneLine } from './capacity';
-import type { WorkElement } from './balance';
+import { applyAssignment, rpwBalance, type WorkElement } from './balance';
+import { DEFAULT_ECONOMICS } from './economics';
 import type { TimeStudy } from './timestudy';
 import type { LineConfig, Scenario } from './types';
 
@@ -106,6 +107,7 @@ export function demoLine(): LineConfig {
       return study ? { ...s, timeStudy: study } : s;
     }),
     elements: demoElements(),
+    economics: { ...DEFAULT_ECONOMICS },
   };
 }
 
@@ -128,13 +130,22 @@ export function demoTimeRecoveryLine(): LineConfig {
 }
 
 /** Demo scenarios saved alongside the demo line. All compare against the original baseline. */
+/** Scenario C: the demo line rebalanced by ranked positional weight against takt. */
+export function demoRebalancedLine(): LineConfig {
+  const line = demoLine();
+  const r = rpwBalance(line.elements!, 70);
+  if (!r.ok) throw new Error(r.error);
+  return applyAssignment(line, r.stations).line;
+}
+
 export function demoScenarios(now = new Date().toISOString()): Scenario[] {
-  const mk = (id: string, name: string, processChange: string, line: LineConfig): Scenario => ({
+  const mk = (id: string, name: string, processChange: string, line: LineConfig, capex: number): Scenario => ({
     id,
     name,
     processChange,
     baseline: demoLine(),
     line,
+    investment: { capex, costPerShift: 0 },
     createdAt: now,
     updatedAt: now,
   });
@@ -144,18 +155,28 @@ export function demoScenarios(now = new Date().toISOString()): Scenario[] {
       'A — Assembly fixture upgrade',
       'Quick-clamp fixture and pre-kitted fasteners cut Assembly from 84 s to 70 s per unit.',
       demoScenarioALine(),
+      40000,
     ),
     mk(
       'sc-demo-b',
       'B — Fixture upgrade + inspection gauge',
       'Scenario A plus a go/no-go gauge that cuts Inspection from 72 s to 70 s per unit.',
       demoScenarioBLine(),
+      55000,
     ),
     mk(
       'sc-demo-time',
       'Time recovery — SMED changeover',
       'SMED on the start-of-shift changeover recovers 15 minutes of planned non-production time (30 → 15 min).',
       demoTimeRecoveryLine(),
+      3000,
+    ),
+    mk(
+      'sc-demo-c',
+      'C — Rebalance work across stations',
+      'Move work elements between stations (ranked positional weight): 67 / 67 / 70 / 70 / 62 s. No new equipment; a day of retraining.',
+      demoRebalancedLine(),
+      2000,
     ),
   ];
 }

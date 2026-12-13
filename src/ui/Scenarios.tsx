@@ -9,6 +9,9 @@ import { StationChart } from './StationChart';
 import { useFeedback } from './feedback';
 import { PathPanel } from './PathPanel';
 import { shareUrl } from '../engine/share';
+import { DEFAULT_ECONOMICS, describePayback, valueOf } from '../engine/economics';
+import type { Economics } from '../engine/types';
+import { InvestmentPanel, PaybackRanking } from './ValuePanel';
 
 interface Props {
   line: LineConfig;
@@ -21,11 +24,14 @@ interface Props {
   initialId?: string | null;
   /** Unsaved scenario opened from a shared link. */
   incoming?: Scenario | null;
+  /** Change the margin and shifts-per-year used to value every scenario. */
+  onEconomicsChange: (e: Economics) => void;
 }
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-export function ScenariosView({ line, scenarios, onSave, onDelete, path, onPathChange, initialId, incoming }: Props) {
+export function ScenariosView({ line, scenarios, onSave, onDelete, path, onPathChange, initialId, incoming, onEconomicsChange }: Props) {
+  const econ = line.economics ?? DEFAULT_ECONOMICS;
   const initial = incoming ?? scenarios.find((s) => s.id === initialId) ?? scenarios[0] ?? null;
   const [selectedId, setSelectedId] = useState<string | null>(initial?.id ?? null);
   const [draft, setDraft] = useState<Scenario | null>(() => (initial ? structuredClone(initial) : null));
@@ -97,6 +103,7 @@ export function ScenariosView({ line, scenarios, onSave, onDelete, path, onPathC
   return (
     <>
       <PathPanel scenarios={scenarios} path={path} onPathChange={onPathChange} defaultOpen={!initialId && !incoming} />
+      <PaybackRanking scenarios={scenarios} econ={econ} onOpen={open} />
       <div className="scenario-layout">
         <aside className="panel scenario-list">
           <h3>Saved scenarios</h3>
@@ -107,6 +114,7 @@ export function ScenariosView({ line, scenarios, onSave, onDelete, path, onPathC
           <ul>
             {scenarios.map((s) => {
               const c = compareLines(s.baseline, s.line);
+              const pb = valueOf(s, econ).paybackMonths;
               return (
                 <li key={s.id}>
                   <button className={`scenario-item ${s.id === selectedId ? 'active' : ''}`} onClick={() => open(s)}>
@@ -114,6 +122,7 @@ export function ScenariosView({ line, scenarios, onSave, onDelete, path, onPathC
                     <span className="small muted">
                       {c.scenario.lineCapacityUnits ?? '—'} units · <GapText gap={c.scenario.demandGap} />
                     </span>
+                    {s.investment && <span className="small muted">Pays back: {describePayback(pb)}</span>}
                   </button>
                 </li>
               );
@@ -230,6 +239,15 @@ export function ScenariosView({ line, scenarios, onSave, onDelete, path, onPathC
                 })
               }
             />
+
+            {comparison.scenario.valid && (
+              <InvestmentPanel
+                scenario={draft}
+                econ={econ}
+                onInvestmentChange={(investment) => setDraft({ ...draft, investment })}
+                onEconomicsChange={onEconomicsChange}
+              />
+            )}
 
             <details className="panel" open>
               <summary>

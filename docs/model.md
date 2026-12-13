@@ -76,11 +76,28 @@ The reductions are listed together because fixing only the worst station moves t
 
 The path is a list of complete line states: the baseline, then each chosen scenario in order. Steps are never added together. Each step's change compares it with the step before. A scenario should therefore include the earlier changes it builds on, the way Scenario B includes Scenario A's fixture.
 
+## Simulation
+
+The capacity figures above are deterministic. The Simulation tab asks what happens when cycle times vary.
+
+- **Line model.** A serial line with a buffer of B places between each pair of stations. The first station never waits for material and the last is never blocked. A finished part stays at its station, blocking it, until there is room downstream.
+- **Recursion.** For part n at station i: start = max(departure from station i−1, departure of part n−1 from station i); completion = start + cycle; departure = max(completion, departure of part n−B−1 from station i+1).
+- **Cycle times** are lognormal with mean = cycle time ÷ parallel resources and coefficient of variation CV. A station's CV comes from its time study while its cycle time still matches the study's standard time; otherwise a default applies (10% unless changed), and any station can be overridden.
+- **Steady state.** Each run warms the line up before measuring one shift of net production time, so the shift starts with work in progress. 500 runs are drawn from a seeded generator, so results repeat exactly until you ask for new random shifts.
+- **Outputs.** Units per shift (mean, P10–P90, histogram), the share of shifts that meet demand, average output for buffer sizes 0–8, and each station's time split into working, blocked (buffer full) and starved (no parts).
+
+## Cost and payback
+
+- Sellable units = min(capacity, demand); units gained = sellable(scenario) − sellable(baseline).
+- Annual value = units gained × margin per unit × shifts per year.
+- Net annual benefit = annual value − added cost per shift × shifts per year.
+- Payback (months) = one-time cost ÷ net annual benefit × 12. With no net benefit it never pays back.
+
 ## Assumptions
 
 - One product moves through the stations in a fixed sequence.
-- Steady flow: there is always enough upstream material, and no blocking, starvation, or buffer effects.
-- Cycle times are representative, deterministic values with no variation, scrap, or rework.
+- Capacity figures assume steady flow: always enough upstream material, and no blocking, starvation, or buffer effects. The Simulation tab relaxes this.
+- Capacity figures use representative, deterministic cycle times. The simulation adds variation; neither models scrap, rework or breakdowns.
 - Every station works the same net production time.
 - Unplanned downtime and speed losses are not modeled, so real output will usually be lower.
 - Parallel resources are identical and can genuinely run at the same time. The work content, staffing and material have to support them.
@@ -101,4 +118,4 @@ The path is a list of complete line states: the baseline, then each chosen scena
 
 ## Out of scope for this model
 
-Mixed-product sequencing, task-precedence constraints, stochastic variation, buffers, and automatic line balancing. See [ROADMAP.md](ROADMAP.md).
+Mixed-product sequencing, breakdowns, scrap and rework. See [ROADMAP.md](ROADMAP.md).

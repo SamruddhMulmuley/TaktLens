@@ -73,6 +73,9 @@ function sanitizeLine(l: Partial<LineConfig>): LineConfig {
     cycleTimesIncludeAllowances: Boolean(l.cycleTimesIncludeAllowances),
     stations: Array.isArray(l.stations) ? l.stations.map(sanitizeStation) : [],
     ...(Array.isArray(l.elements) ? { elements: l.elements.map(sanitizeElement) } : {}),
+    ...(l.economics && typeof l.economics === 'object'
+      ? { economics: { unitMargin: num(l.economics.unitMargin), shiftsPerYear: num(l.economics.shiftsPerYear) } }
+      : {}),
   };
 }
 
@@ -89,6 +92,9 @@ export function loadState(): AppState {
         ...s,
         baseline: sanitizeLine(s.baseline),
         line: sanitizeLine(s.line),
+        ...(s.investment && typeof s.investment === 'object'
+          ? { investment: { capex: num(s.investment.capex), costPerShift: num(s.investment.costPerShift) } }
+          : { investment: undefined }),
       })),
       path: Array.isArray(parsed.path) ? parsed.path.filter((x: unknown) => typeof x === 'string') : [],
     };

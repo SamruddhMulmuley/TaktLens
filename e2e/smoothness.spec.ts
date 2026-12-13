@@ -39,9 +39,9 @@ test('deleting a scenario is instant and can be undone', async ({ page }) => {
   await tab(page, /Scenario Comparison/).click();
   await page.getByRole('button', { name: 'Delete' }).click();
   await expect(page.locator('.toast')).toContainText('Deleted "A — Assembly fixture upgrade".');
-  await expect(tab(page, /Scenario Comparison/)).toContainText('2');
-  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   await expect(tab(page, /Scenario Comparison/)).toContainText('3');
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(tab(page, /Scenario Comparison/)).toContainText('4');
   await expect(page.locator('.scenario-item', { hasText: 'A — Assembly fixture upgrade' })).toBeVisible();
 });
 

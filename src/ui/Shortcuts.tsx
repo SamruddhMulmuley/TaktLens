@@ -4,7 +4,7 @@ const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigat
 const MOD = isMac ? '⌘' : 'Ctrl';
 
 const SHORTCUTS: { keys: string[]; does: string }[] = [
-  { keys: ['1', '–', '5'], does: 'Switch tabs' },
+  { keys: ['1', '–', '6'], does: 'Switch tabs' },
   { keys: [MOD, 'Z'], does: 'Undo' },
   { keys: [MOD, '⇧', 'Z'], does: 'Redo' },
   { keys: ['↑', '↓'], does: 'Change a focused chart bar by 1 s (⇧ for 5 s)' },

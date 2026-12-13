@@ -24,9 +24,9 @@ async function open(page: Page, tab: RegExp | null, scheme: 'light' | 'dark' = '
 }
 
 /** Screenshot from the top of the page down to the bottom of `until`. */
-async function shot(page: Page, name: string, until: string) {
+async function shot(page: Page, name: string, until: string, pad = 16) {
   const box = (await page.locator(until).first().boundingBox())!;
-  await page.screenshot({ path: `${OUT}/${name}.png`, clip: { x: 0, y: 0, width: 1280, height: Math.ceil(box.y + box.height + 16) } });
+  await page.screenshot({ path: `${OUT}/${name}.png`, clip: { x: 0, y: 0, width: 1280, height: Math.ceil(box.y + box.height + pad) } });
 }
 
 test('screenshots', async ({ page }) => {
@@ -46,6 +46,14 @@ test('screenshots', async ({ page }) => {
 
   await open(page, /Line Balancing/);
   await shot(page, 'line-balancing', '.balance-compare');
+
+  await open(page, /Simulation/);
+  await page.getByLabel('Line or scenario to simulate').selectOption({ label: 'Scenario: B — Fixture upgrade + inspection gauge' });
+  await page.waitForTimeout(300);
+  await shot(page, 'simulation', '.sim-grid', -4);
+
+  await open(page, /Scenario Comparison/);
+  await page.locator('.payback-panel').screenshot({ path: `${OUT}/payback.png` });
 });
 
 test('hero gif: fix the bottleneck, watch it move', async ({ page }) => {

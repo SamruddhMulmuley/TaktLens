@@ -39,6 +39,8 @@ export interface LineConfig {
   stations: Station[];
   /** Optional work elements for line balancing, each assigned to a station. */
   elements?: WorkElement[];
+  /** What a unit is worth and how often the line runs, for valuing scenarios. */
+  economics?: Economics;
 }
 
 export interface ValidationIssue {
@@ -101,6 +103,19 @@ export interface ScenarioComparison {
   verdict: string;
 }
 
+export interface Economics {
+  /** Contribution margin per extra unit sold. */
+  unitMargin: number;
+  shiftsPerYear: number;
+}
+
+export interface Investment {
+  /** One-time cost of the change (equipment, tooling, training). */
+  capex: number;
+  /** Extra running cost per shift (e.g. an added operator). */
+  costPerShift: number;
+}
+
 export interface Scenario {
   id: string;
   name: string;
@@ -110,6 +125,8 @@ export interface Scenario {
   baseline: LineConfig;
   /** The edited line. */
   line: LineConfig;
+  /** What the change costs; optional. */
+  investment?: Investment;
   createdAt: string;
   updatedAt: string;
 }
