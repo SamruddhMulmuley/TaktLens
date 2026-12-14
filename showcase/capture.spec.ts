@@ -7,7 +7,8 @@ import { PNG } from 'pngjs';
 const { applyPalette, GIFEncoder, quantize } = gifenc;
 
 /**
- * Captures docs/images/*: README screenshots (light and dark) and the hero GIF.
+ * Captures docs/images/*: README screenshots (light and dark) and the hero GIF, plus
+ * public/og-image.png, the 1200×630 card shown when the link is shared.
  * Run with `npm run showcase`. Every image comes from the seeded demo, so results are reproducible.
  */
 
@@ -58,6 +59,63 @@ test('screenshots', async ({ page }) => {
   await open(page, /OEE/);
   await page.waitForTimeout(400);
   await shot(page, 'oee', '.sim-grid', -4);
+});
+
+test('phone screenshots', async ({ browser }) => {
+  // Two tabs at iPhone size, side by side in one image.
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  const shots: string[] = [];
+  for (const tab of [/Capacity Analysis/, /OEE/]) {
+    await page.getByRole('tab', { name: tab }).click();
+    await page.waitForTimeout(600);
+    shots.push(`data:image/png;base64,${(await page.screenshot()).toString('base64')}`);
+  }
+  await ctx.close();
+  const card = await browser.newPage({ viewport: { width: 900, height: 860 } });
+  await card.setContent(`<body style="margin:0;background:#f4f5f7;display:flex;gap:40px;justify-content:center;align-items:center;height:860px">
+    ${shots.map((src) => `<img src="${src}" style="width:390px;border-radius:28px;border:8px solid #222;box-shadow:0 12px 30px rgba(0,0,0,.18)">`).join('')}
+  </body>`);
+  await card.waitForTimeout(200);
+  await card.screenshot({ path: `${OUT}/phone.png` });
+  await card.close();
+});
+
+test('link preview card', async ({ page }) => {
+  // A crisp chart crop from the live app, placed on a designed card.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page, null);
+  const chart = await page.locator('.analysis-main .chart').first().screenshot({ scale: 'device' });
+  const img = `data:image/png;base64,${chart.toString('base64')}`;
+  await page.setViewportSize({ width: 1200, height: 630 });
+  await page.setContent(`<!doctype html><html><head><style>
+    * { box-sizing: border-box; margin: 0; }
+    body { width: 1200px; height: 630px; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      background: #f4f5f7; color: #191919; display: grid; grid-template-columns: 430px 1fr; align-items: center; gap: 28px; padding: 48px; }
+    .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 30px; color: #257de0; }
+    .brand span { color: #191919; }
+    h1 { font-size: 46px; line-height: 1.08; margin-top: 36px; letter-spacing: -0.5px; }
+    p { font-size: 22px; line-height: 1.4; color: #4a4a4a; margin-top: 20px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 30px; }
+    .tags b { font-size: 15px; font-weight: 600; padding: 6px 12px; border-radius: 16px; background: #e3effc; color: #1a5fae; }
+    .shot { align-self: center; background: #fff; border: 1px solid #dcdcdc; border-radius: 12px; padding: 14px;
+      box-shadow: 0 12px 36px rgba(0,0,0,.12); }
+    .shot img { width: 100%; display: block; }
+  </style></head><body>
+    <div>
+      <div class="brand">◇ <span>TaktLens</span></div>
+      <h1>Find the bottleneck. Watch it move.</h1>
+      <p>Line capacity planning in the browser: takt time, time study, line balancing, simulation and OEE.</p>
+      <div class="tags"><b>Takt time</b><b>Line balancing</b><b>Monte Carlo</b><b>OEE</b></div>
+    </div>
+    <div class="shot"><img src="${img}" alt=""></div>
+  </body></html>`);
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: 'public/og-image.png' });
 });
 
 test('hero gif: fix the bottleneck, watch it move', async ({ page }) => {

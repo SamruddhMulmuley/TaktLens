@@ -56,6 +56,8 @@ There is also a route with no new equipment. The line has 336 s of work, which n
 
 ![Payback ranking: rebalancing pays back in 4 days, SMED in 1.3 months, the Assembly fixture in 3.3 months, fixture plus gauge in 3.8 months.](docs/images/payback.png)
 
+<img alt="On a phone: Capacity Analysis and OEE tabs with a compact header, sideways-scrolling tabs and single-column panels." src="docs/images/phone.png" width="560">
+
 ## Features
 
 - **Line balancing.** Break each station's job into work elements with their times, value-added / necessary / waste type, and the elements that must come first. A Yamazumi chart stacks the work against takt; drag a block to another station to move it, and a move that would break precedence is refused with the reason. The ranked-positional-weight heuristic proposes a precedence-feasible balance, compared side by side on balance efficiency, balance delay, smoothness index and theoretical minimum stations. Apply it in one click. Precedence loops, work placed before its predecessors, and cycle times that no longer match the assigned work are all flagged.
@@ -64,7 +66,9 @@ There is also a route with no new equipment. The line has 336 s of work, which n
 - **OEE from the same inputs.** Give stations a mean time between failures, a mean repair time and a scrap rate. The OEE tab adds each loss in turn on the same simulated shifts, so availability × performance × quality equals good ÷ ideal output exactly. A waterfall shows where the ideal output goes, and the summary says what ideal capacity demand really needs at this OEE. The demo line runs at 84% OEE: 251 good units of an ideal 300.
 - **Cost and payback.** Give each scenario a one-time cost and any added cost per shift. With a margin per unit and shifts per year, TaktLens ranks the scenarios by payback and shows the arithmetic. Only units you can sell count, so capacity above demand earns nothing.
 - **Stopwatch.** Time a station live: start once, then press Lap (or Space) as each unit passes the same point. Every lap goes straight into the time study as a reading.
-- **Built to feel smooth.** Every change can be undone (⌘Z / Ctrl+Z, or the Undo button on each notification), so actions happen at once instead of asking "Are you sure?". Numbers count to their new values, bars and Yamazumi blocks glide into place, and nothing on the page jumps when a what-if starts. Keys 1–6 switch tabs and each tab remembers its scroll position; press ? for every shortcut. First-time visitors get a four-step tour.
+- **Works on a phone.** The same link adapts to the screen: on a laptop you get the full layout, on a phone a compact header, tabs that scroll sideways, single-column panels, and wide tables and charts that scroll inside their own box.
+- **One-page report.** The print button opens an A4 summary of the line: verdict and key figures, station loads, expected output with losses, and scenarios ranked by payback. Print it or save it as a PDF.
+- **Built to feel smooth.** Every change can be undone (⌘Z / Ctrl+Z, or the Undo button on each notification), so actions happen at once instead of asking "Are you sure?". Numbers count to their new values, bars and Yamazumi blocks glide into place, and nothing on the page jumps when a what-if starts. Keys 1–7 switch tabs and each tab remembers its scroll position; press ? for every shortcut. First-time visitors get a four-step tour.
 - **Drag to test an idea.** Drag any station's bar on the chart (or focus it and press ↑/↓) to try a faster cycle time. The whole line is recalculated live, the ◆ constraint marker jumps to the new bottleneck, and the bar snaps to takt when you drop it nearby. Save the what-if as a scenario when it's worth keeping.
 - **What it would take.** For every station above takt: the seconds to cut, the parallel resources that would close the gap, and the overtime that would cover it without process changes.
 - **Improvement path.** A waterfall of chained scenarios (300 → 350 → 360) that shows where the constraint moved at each step.
@@ -77,18 +81,19 @@ There is also a route with no new equipment. The line has 336 s of work, which n
 
 ## How it's built
 
-| Layer              | Tech                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------- |
-| UI                 | React 18, TypeScript, hand-built SVG charts                                           |
-| Calculation engine | Pure TypeScript in [`src/engine/`](src/engine). No UI dependencies, fully unit-tested |
-| Persistence        | `localStorage`, versioned and sanitized on load. There is no backend by design        |
-| Tests              | Vitest (120 engine and history tests), Playwright (38 end-to-end flows)               |
-| Tooling            | Vite, ESLint, Prettier, GitHub Actions CI, GitHub Pages                               |
+| Layer              | Tech                                                                                                                                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| UI                 | React 18, TypeScript, hand-built SVG charts                                                                                                  |
+| Calculation engine | Pure TypeScript in [`src/engine/`](src/engine). No UI dependencies, fully unit-tested                                                        |
+| Persistence        | `localStorage`, versioned and sanitized on load. There is no backend by design                                                               |
+| Tests              | Vitest (120 engine and history tests), Playwright (44 end-to-end flows, laptop and phone)                                                    |
+| Tooling            | Vite, ESLint, Prettier, GitHub Actions CI, GitHub Pages                                                                                      |
+| Loading            | Tabs past the first screen load as separate files in the background: 73 KB of compressed JavaScript before the first screen, down from 96 KB |
 
 ```
 src/
   engine/        capacity.ts · timestudy.ts · balance.ts · simulate.ts · economics.ts · targets.ts · share.ts · explain.ts · csv.ts · demo.ts · types.ts (+ tests)
-  ui/            LineEditor · TimeStudyView · StudyChart · BalancingView · YamazumiChart · Analysis · Scenarios · StationChart · PathPanel · PathChart · CsvImport · feedback
+  ui/            LineEditor · TimeStudyView · StudyChart · Stopwatch · BalancingView · YamazumiChart · Analysis · Scenarios · ValuePanel · StationChart · PathPanel · PathChart · SimulationView · OeeView · SimCharts · Report · CsvImport · feedback
   store.ts       state, undo/redo history, localStorage persistence
 e2e/             Playwright acceptance tests
 showcase/        script that regenerates the README screenshots and GIF
@@ -116,7 +121,7 @@ npm run dev
 
 ## Roadmap
 
-Batches 1–7 and 9 are done; Batch 8 (ready to publish) is next. Ideas for later are in [docs/ROADMAP.md](docs/ROADMAP.md).
+All nine planned batches are done. Ideas for later are in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## About
 

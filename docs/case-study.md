@@ -141,4 +141,4 @@ The capacity analysis is steady-state and deterministic. The simulation and OEE 
 
 ## About the tool
 
-TaktLens is a client-side React + TypeScript app built to make this kind of analysis fast and explainable. Every number has a _Show calculation_ trace. The engine is pure TypeScript with 120 unit tests, and 38 Playwright tests drive the real UI through the flows above. See the [README](../README.md) for how it's built.
+TaktLens is a client-side React + TypeScript app built to make this kind of analysis fast and explainable. Every number has a _Show calculation_ trace. The engine is pure TypeScript with 120 unit tests, and 44 Playwright tests drive the real UI through the flows above, on a laptop and a phone screen. See the [README](../README.md) for how it's built.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { analyzeLine, cloneLine, diffLines } from './engine/capacity';
 import { decodeScenario, tokenFromHash } from './engine/share';
 import type { LineConfig, Scenario } from './engine/types';
@@ -7,17 +7,41 @@ import { newId, useAppState } from './store';
 import { AnalysisView } from './ui/Analysis';
 import { CsvImport } from './ui/CsvImport';
 import { LineEditor } from './ui/LineEditor';
-import { ScenariosView } from './ui/Scenarios';
-import { TimeStudyView } from './ui/TimeStudyView';
-import { BalancingView } from './ui/BalancingView';
-import { SimulationView } from './ui/SimulationView';
-import { OeeView } from './ui/OeeView';
 import { useFeedback } from './ui/feedback';
 import { UndoContext } from './ui/undo';
 import { AnimatedNumber } from './ui/motion';
 import { ShortcutsDialog } from './ui/Shortcuts';
-import { KeyboardIcon, RedoIcon, UndoIcon } from './ui/icons';
+import { KeyboardIcon, PrintIcon, RedoIcon, UndoIcon } from './ui/icons';
 import { Tour, type TourStep } from './ui/Tour';
+
+// Tabs that aren't on the first screen load as separate files, fetched in the background right after
+// the first paint, so the first screen appears sooner and switching tabs stays instant.
+const loaders = {
+  scenarios: () => import('./ui/Scenarios').then((m) => ({ default: m.ScenariosView })),
+  study: () => import('./ui/TimeStudyView').then((m) => ({ default: m.TimeStudyView })),
+  balance: () => import('./ui/BalancingView').then((m) => ({ default: m.BalancingView })),
+  simulation: () => import('./ui/SimulationView').then((m) => ({ default: m.SimulationView })),
+  oee: () => import('./ui/OeeView').then((m) => ({ default: m.OeeView })),
+  report: () => import('./ui/Report').then((m) => ({ default: m.Report })),
+};
+const ScenariosView = lazy(loaders.scenarios);
+const TimeStudyView = lazy(loaders.study);
+const BalancingView = lazy(loaders.balance);
+const SimulationView = lazy(loaders.simulation);
+const OeeView = lazy(loaders.oee);
+const Report = lazy(loaders.report);
+
+function preloadViews() {
+  const run = () => Object.values(loaders).forEach((load) => void load());
+  if ('requestIdleCallback' in window) window.requestIdleCallback(run, { timeout: 2000 });
+  else setTimeout(run, 300);
+}
+
+const Loading = () => (
+  <div className="panel view-loading" role="status">
+    Loading…
+  </div>
+);
 
 type View = 'setup' | 'study' | 'balance' | 'analysis' | 'scenarios' | 'simulation' | 'oee';
 
@@ -72,6 +96,8 @@ export default function App() {
     useAppState();
   const [view, setViewState] = useState<View>('analysis');
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  useEffect(preloadViews, []);
   const [touring, setTouring] = useState(shouldStartTour);
 
   // Each tab remembers where you'd scrolled to.
@@ -171,6 +197,7 @@ export default function App() {
   }, [historyStep, setView]);
 
   const closeShortcuts = useCallback(() => setShowShortcuts(false), []);
+  const closeReport = useCallback(() => setShowReport(false), []);
   const endTour = useCallback(() => {
     setTouring(false);
     try {
@@ -193,6 +220,13 @@ export default function App() {
       if (el) setIndicator({ left: el.offsetLeft, width: el.offsetWidth });
     };
     measure();
+    // On a phone the tab row scrolls sideways: bring the active tab into view.
+    const el = tabRefs.current[view];
+    const row = el?.parentElement;
+    if (el && row && row.scrollWidth > row.clientWidth) {
+      const target = el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2;
+      row.scrollTo({ left: Math.max(0, target), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
   }, [view, scenarioCount]);
@@ -255,12 +289,20 @@ export default function App() {
           </div>
           <div className="topbar-actions">
             <button
-              className="btn icon-only"
+              className="btn icon-only hide-on-phone"
               aria-label="Keyboard shortcuts"
               title="Keyboard shortcuts (?)"
               onClick={() => setShowShortcuts(true)}
             >
               <KeyboardIcon />
+            </button>
+            <button
+              className="btn icon-only"
+              aria-label="Line report"
+              title="One-page report to print or save as PDF"
+              onClick={() => setShowReport(true)}
+            >
+              <PrintIcon />
             </button>
             <div className="history-btns">
               <button
@@ -283,7 +325,9 @@ export default function App() {
               </button>
             </div>
             <button
-              className="btn"
+              className="btn reset-btn"
+              aria-label="Reset to demo"
+              title="Reset to demo"
               onClick={() => {
                 resetToDemo();
                 setResetCount((c) => c + 1);
@@ -293,7 +337,7 @@ export default function App() {
                 toast('Demo line and scenarios restored.', 'success', { label: 'Undo', onClick: () => historyStep('undo') });
               }}
             >
-              ↺ Reset to demo
+              ↺<span className="reset-label"> Reset to demo</span>
             </button>
           </div>
         </header>
@@ -329,58 +373,65 @@ export default function App() {
         </nav>
 
         <main className="content">
-          <div key={view} className="view-enter">
-            {view === 'setup' && (
-              <div className="setup-layout">
-                <LineEditor line={state.line} onChange={setLine} issues={analysis.issues} />
-                <CsvImport
-                  stations={state.line.stations}
-                  onApply={(stations, summary) => {
-                    setLine({ ...state.line, stations }, { label: 'Import CSV' });
-                    toast(summary);
-                  }}
+          <Suspense fallback={<Loading />}>
+            <div key={view} className="view-enter">
+              {view === 'setup' && (
+                <div className="setup-layout">
+                  <LineEditor line={state.line} onChange={setLine} issues={analysis.issues} />
+                  <CsvImport
+                    stations={state.line.stations}
+                    onApply={(stations, summary) => {
+                      setLine({ ...state.line, stations }, { label: 'Import CSV' });
+                      toast(summary);
+                    }}
+                  />
+                </div>
+              )}
+              {view === 'study' && <TimeStudyView key={resetCount} line={state.line} onLineChange={setLine} />}
+              {view === 'balance' && <BalancingView key={resetCount} line={state.line} onLineChange={setLine} />}
+              {view === 'simulation' && <SimulationView key={resetCount} line={state.line} scenarios={state.scenarios} />}
+              {view === 'oee' && <OeeView key={resetCount} line={state.line} onLineChange={setLine} />}
+              {view === 'analysis' && (
+                <AnalysisView
+                  line={state.line}
+                  analysis={analysis}
+                  overrides={overrides}
+                  onOverridesChange={setOverrides}
+                  onSaveWhatIf={saveWhatIf}
                 />
-              </div>
-            )}
-            {view === 'study' && <TimeStudyView key={resetCount} line={state.line} onLineChange={setLine} />}
-            {view === 'balance' && <BalancingView key={resetCount} line={state.line} onLineChange={setLine} />}
-            {view === 'simulation' && <SimulationView key={resetCount} line={state.line} scenarios={state.scenarios} />}
-            {view === 'oee' && <OeeView key={resetCount} line={state.line} onLineChange={setLine} />}
-            {view === 'analysis' && (
-              <AnalysisView
-                line={state.line}
-                analysis={analysis}
-                overrides={overrides}
-                onOverridesChange={setOverrides}
-                onSaveWhatIf={saveWhatIf}
-              />
-            )}
-            {view === 'scenarios' && (
-              <ScenariosView
-                key={`${resetCount}-${scenarioViewKey}`}
-                line={state.line}
-                scenarios={state.scenarios}
-                onSave={(sc) => {
-                  saveScenario(sc);
-                  if (incoming?.id === sc.id) setIncoming(null);
-                  setFocusScenarioId(sc.id);
-                }}
-                onEconomicsChange={(economics) =>
-                  setLine({ ...state.line, economics }, { label: 'Change unit economics', group: 'economics' })
-                }
-                onDelete={(id: string, name: string) => {
-                  deleteScenario(id, name);
-                  toast(`Deleted "${name}".`, 'info', { label: 'Undo', onClick: () => historyStep('undo') });
-                }}
-                path={state.path}
-                onPathChange={setPath}
-                initialId={focusScenarioId}
-                incoming={incoming}
-              />
-            )}
-          </div>
+              )}
+              {view === 'scenarios' && (
+                <ScenariosView
+                  key={`${resetCount}-${scenarioViewKey}`}
+                  line={state.line}
+                  scenarios={state.scenarios}
+                  onSave={(sc) => {
+                    saveScenario(sc);
+                    if (incoming?.id === sc.id) setIncoming(null);
+                    setFocusScenarioId(sc.id);
+                  }}
+                  onEconomicsChange={(economics) =>
+                    setLine({ ...state.line, economics }, { label: 'Change unit economics', group: 'economics' })
+                  }
+                  onDelete={(id: string, name: string) => {
+                    deleteScenario(id, name);
+                    toast(`Deleted "${name}".`, 'info', { label: 'Undo', onClick: () => historyStep('undo') });
+                  }}
+                  path={state.path}
+                  onPathChange={setPath}
+                  initialId={focusScenarioId}
+                  incoming={incoming}
+                />
+              )}
+            </div>
+          </Suspense>
         </main>
         {showShortcuts && <ShortcutsDialog onClose={closeShortcuts} />}
+        {showReport && (
+          <Suspense fallback={null}>
+            <Report line={state.line} scenarios={state.scenarios} onClose={closeReport} />
+          </Suspense>
+        )}
         {touring && view === 'analysis' && <Tour steps={TOUR_STEPS} onDone={endTour} />}
         <footer className="footer small muted">
           Capacity: deterministic steady state · Simulation and OEE: Monte Carlo · data stored only in this browser (localStorage) ·{' '}

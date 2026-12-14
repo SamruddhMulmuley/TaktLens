@@ -58,7 +58,9 @@ export function Assumptions({ line }: { line: LineConfig }) {
         <li>Steady flow: enough upstream material; no blocking, starvation, or buffer effects.</li>
         <li>Each cycle time is a representative (deterministic) value; no variation, scrap, or rework.</li>
         <li>Every station works the same net production time.</li>
-        <li>Unplanned downtime and speed losses are not modeled — real output will typically be lower.</li>
+        <li>
+          Unplanned downtime and speed losses are not in these figures. The Simulation and OEE tabs add variation, breakdowns and scrap.
+        </li>
         <li>Parallel resources (if any) are identical and can genuinely run concurrently.</li>
         <li>
           Planned losses are applied once.{' '}

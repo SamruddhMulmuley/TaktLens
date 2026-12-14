@@ -37,3 +37,13 @@ export function KeyboardIcon() {
     </svg>
   );
 }
+
+export function PrintIcon() {
+  return (
+    <svg {...base}>
+      <path d="M4.5 6V2.5h7V6" />
+      <rect x="2" y="6" width="12" height="5.5" rx="1.2" />
+      <path d="M4.5 9.5h7v4h-7z" />
+    </svg>
+  );
+}

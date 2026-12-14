@@ -13,7 +13,11 @@ export default defineConfig({
     trace: 'retain-on-failure',
     colorScheme: 'light',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } } }],
+  projects: [
+    { name: 'chromium', testIgnore: /mobile\.spec/, use: { ...devices['Desktop Chrome'], viewport: { width: 1400, height: 900 } } },
+    // Phone layout: an iPhone-sized viewport with touch, rendered in Chromium.
+    { name: 'mobile', testMatch: /mobile\.spec/, use: { ...devices['iPhone 13'], browserName: 'chromium' } },
+  ],
   webServer: {
     command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}`,
