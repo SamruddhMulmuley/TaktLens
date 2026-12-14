@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { n } from '../engine/explain';
-import { bufferSweep, simConfigFor, simulate } from '../engine/simulate';
+import { bufferSweep, hasLossData, simConfigFor, simulate } from '../engine/simulate';
 import type { LineConfig, Scenario } from '../engine/types';
 import { Kpi } from './Analysis';
 import { NumberField } from './fields';
@@ -23,19 +23,23 @@ export function SimulationView({ line, scenarios }: Props) {
   const [buffer, setBuffer] = useState(2);
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [seed, setSeed] = useState(42);
+  const [withLosses, setWithLosses] = useState(true);
 
   const source = sourceId === 'line' ? null : (scenarios.find((s) => s.id === sourceId) ?? null);
   const simLine = source?.line ?? line;
   const sourceName = source ? source.name : 'Current line';
+  const lossData = hasLossData(simLine);
+  const losses = withLosses && lossData;
 
   // Simulating is quick (tens of ms), but defer it so sliders stay smooth while dragging.
-  const inputs = useDeferredValue({ simLine, defaultCv: defaultCvPct / 100, buffer, overrides, seed });
+  const inputs = useDeferredValue({ simLine, defaultCv: defaultCvPct / 100, buffer, overrides, seed, losses });
   const stale =
     inputs.simLine !== simLine ||
     inputs.buffer !== buffer ||
     inputs.defaultCv !== defaultCvPct / 100 ||
     inputs.overrides !== overrides ||
-    inputs.seed !== seed;
+    inputs.seed !== seed ||
+    inputs.losses !== losses;
 
   const cfg = useMemo(
     () =>
@@ -45,6 +49,7 @@ export function SimulationView({ line, scenarios }: Props) {
         runs: RUNS,
         seed: inputs.seed,
         overrides: inputs.overrides,
+        losses: { breakdowns: inputs.losses, scrap: inputs.losses },
       }),
     [inputs],
   );
@@ -54,7 +59,7 @@ export function SimulationView({ line, scenarios }: Props) {
   const sweep = useMemo(
     () => (sweepKey ? bufferSweep(sweepKey, MAX_BUFFER) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [inputs.simLine, inputs.defaultCv, inputs.overrides, inputs.seed],
+    [inputs.simLine, inputs.defaultCv, inputs.overrides, inputs.seed, inputs.losses],
   );
 
   if (!cfg || !result) {
@@ -72,10 +77,10 @@ export function SimulationView({ line, scenarios }: Props) {
         <div className={`summary-banner ${meets >= 0.9 ? 'is-ok' : 'is-short'}`} aria-live="polite">
           <span className="summary-icon">{meets >= 0.9 ? '✓' : '⚠'}</span>
           <p className="sim-summary">
-            {sourceName}: on paper it makes <strong>{result.deterministic}</strong> units per shift. With cycle-time variation it averages{' '}
-            <strong>{n(result.mean, 0)}</strong> (most shifts {n(result.p10, 0)}–{n(result.p90, 0)}) and meets demand of {demand} on{' '}
-            <strong>{pct(meets)}</strong> of shifts.
-            {lost >= 1 && ` Variation costs about ${n(lost, 0)} units per shift.`}
+            {sourceName}: on paper it makes <strong>{result.deterministic}</strong> units per shift. With cycle-time variation
+            {inputs.losses ? ', breakdowns and scrap' : ''} it averages <strong>{n(result.mean, 0)}</strong> (most shifts {n(result.p10, 0)}
+            –{n(result.p90, 0)}) and meets demand of {demand} on <strong>{pct(meets)}</strong> of shifts.
+            {lost >= 1 && ` ${inputs.losses ? 'Together they cost' : 'Variation costs'} about ${n(lost, 0)} units per shift.`}
           </p>
         </div>
 
@@ -113,6 +118,12 @@ export function SimulationView({ line, scenarios }: Props) {
               aria-label="Default coefficient of variation in percent"
             />
           </label>
+          {lossData && (
+            <label className="check-field">
+              <input type="checkbox" checked={withLosses} onChange={(e) => setWithLosses(e.target.checked)} /> Include breakdowns and scrap
+              <span className="small muted"> (set on the OEE tab)</span>
+            </label>
+          )}
           <button className="btn" onClick={() => setSeed((s) => s + 1)} title="Run a fresh set of random shifts">
             ↻ New random shifts
           </button>
@@ -122,12 +133,12 @@ export function SimulationView({ line, scenarios }: Props) {
           <Kpi
             label="Average output"
             value={<AnimatedNumber value={result.mean} format={(v) => `${n(v, 0)} units`} />}
-            sub={`vs ${result.deterministic} with no variation`}
+            sub={`vs ${result.deterministic} on paper`}
           />
           <Kpi label="Typical range" value={`${n(result.p10, 0)}–${n(result.p90, 0)}`} sub="P10–P90 of simulated shifts" />
           <Kpi label="Shifts meeting demand" value={<AnimatedNumber value={meets} format={pct} />} sub={`Demand ${demand} units`} />
           <Kpi
-            label="Lost to variation"
+            label={inputs.losses ? 'Lost to variation and losses' : 'Lost to variation'}
             value={<AnimatedNumber value={Math.max(0, lost)} format={(v) => `${n(v, 1)} units`} />}
             sub="per shift, on average"
           />
@@ -154,7 +165,7 @@ export function SimulationView({ line, scenarios }: Props) {
           <StationStates stations={cfg.stations} shares={result.shares} />
           <p className="note">
             Stations before a bottleneck spend time <strong>blocked</strong>; stations after it are <strong>starved</strong>. Where both
-            appear, variation is moving the constraint around.
+            appear, variation or breakdowns are moving the constraint around.
           </p>
         </section>
         <section className="panel">
@@ -200,7 +211,7 @@ export function SimulationView({ line, scenarios }: Props) {
           <p className="small muted">
             CV is the standard deviation of cycle time ÷ its mean. A station's time study supplies it while the cycle time still matches the
             study; otherwise the default applies. Manual work is often 5–15%. Each run simulates one shift in steady state ({RUNS} runs,
-            lognormal cycle times, blocking when a buffer is full). Breakdowns and scrap aren't modeled.
+            lognormal cycle times, blocking when a buffer is full). Breakdowns and scrap come from the OEE tab.
           </p>
         </section>
       </div>

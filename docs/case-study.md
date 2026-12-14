@@ -76,7 +76,7 @@ The Yamazumi chart also shows **61 s of non-value-added work (18%)**: walking ho
 
 ## 5. Check the plan against variation
 
-B and C both reach 360 on paper by running two stations at exactly takt. Real cycles vary. The Simulation tab runs 500 shifts with 10% variation (time-study spread where it still applies) and 2 buffer places between stations:
+B and C both reach 360 on paper by running two stations at exactly takt. Real cycles vary. The Simulation tab runs 500 shifts with 10% variation (time-study spread where it still applies) and 2 buffer places between stations. This first table uses variation alone:
 
 | Option                         | On paper | Simulated average | Most shifts (P10–P90) | Shifts meeting 360 |
 | ------------------------------ | -------- | ----------------- | --------------------- | ------------------ |
@@ -87,7 +87,32 @@ B and C both reach 360 on paper by running two stations at exactly takt. Real cy
 
 A line at exactly takt misses demand on most shifts, and without buffers it loses about 25 units a shift to blocking. Buffers recover most of that, but no buffer can lift output above the slowest station.
 
-## 6. What each option is worth
+## 6. Add breakdowns and scrap: OEE
+
+Machines also stop and parts get scrapped. The maintenance log and the leak-test records give each station a mean time between failures (MTBF), a mean time to repair (MTTR) and a scrap rate:
+
+| Station    | MTBF    | MTTR   | Scrap | Availability |
+| ---------- | ------- | ------ | ----- | ------------ |
+| Load       | 600 min | 6 min  | 0%    | 99.0%        |
+| Assembly   | 120 min | 15 min | 1.5%  | **88.9%**    |
+| Inspection | 240 min | 10 min | 1%    | 96.0%        |
+| Pack       | 240 min | 5 min  | 0%    | 98.0%        |
+
+The OEE tab adds the losses one at a time. Today's line has an ideal output of 300 units per shift; breakdowns cost 42, variation less than 1, and scrap 6, leaving **251 good units: an OEE of 84%**. The biggest loss by far is the clamp jamming on the Assembly fixture, the station that is also the constraint.
+
+That changes the target. **At 84% OEE, making 360 good units needs an ideal capacity of about 430**, not 360:
+
+| Option                                  | Ideal | Good units (avg) | OEE | Shifts meeting 360 |
+| --------------------------------------- | ----- | ---------------- | --- | ------------------ |
+| Today                                   | 300   | 251              | 84% | 0%                 |
+| C. Rebalance                            | 360   | 298              | 83% | 0%                 |
+| C + Assembly maintenance (MTBF 480 min) | 360   | 324              | 90% | 0%                 |
+| Balance to 65 s, sixth station          | 387   | 335              | 86% | 17%                |
+| Balance to 65 s + Assembly maintenance  | 387   | 357              | 92% | 57%                |
+
+Preventive maintenance on the Assembly fixture (failures every 8 hours instead of every 2) is worth about 24 good units a shift on its own. Rebalancing and maintenance together still fall short. Meeting 360 reliably needs both, plus capacity above takt.
+
+## 7. What each option is worth
 
 At an assumed $6 margin per extra unit and 480 shifts a year:
 
@@ -100,19 +125,20 @@ At an assumed $6 margin per extra unit and 480 shifts a year:
 
 The costs are illustrative. The ranking is the point: the rebalance earns the same as B for a fraction of the cost.
 
-## 7. Recommendation
+## 8. Recommendation
 
-1. **Rebalance first (Scenario C).** It needs no capital, only retraining and moving a few tasks between stations, and it reaches demand. It also removes the trap in Scenario A, because the 2 s that Inspection was over takt are fixed in the same move.
+1. **Rebalance first (Scenario C).** It needs no capital, only retraining and moving a few tasks between stations, and it reaches demand on paper. It also removes the trap in Scenario A, because the 2 s that Inspection was over takt are fixed in the same move.
 2. **Don't run at exactly takt for long.** Both B and C leave the line at 360 with **zero headroom**, and the simulation shows what that means: demand is met on fewer than 1 in 5 shifts. Two ways to buy headroom:
    - Use the fixture (A) and the gauge on top of the rebalance, so the 70 s stations drop below takt.
-   - Balance to a tighter limit. At 65 s, the heuristic needs a sixth station (one more operator) and gives **387 units** of capacity, about 7.5% headroom. The simulation meets demand on every shift.
-3. **Attack the 61 s of waste** before buying anything. It is the cheapest capacity on the line.
-4. **Finish the Pack study** (29 readings) before Pack takes on more work in any rebalance.
+   - Balance to a tighter limit. At 65 s, the heuristic needs a sixth station (one more operator) and gives **387 units** of capacity, about 7.5% headroom. With variation alone, the simulation meets demand on every shift; with today's breakdowns, on only 17%.
+3. **Fix the Assembly fixture's reliability.** Breakdowns at the constraint are the line's biggest loss (42 units a shift). Preventive maintenance that stretches MTBF from 2 to 8 hours lifts OEE from 84% to 92%.
+4. **Attack the 61 s of waste** before buying anything. It is the cheapest capacity on the line.
+5. **Finish the Pack study** (29 readings) before Pack takes on more work in any rebalance.
 
 ## Limits of the model
 
-The capacity analysis is steady-state and deterministic. The simulation adds cycle-time variation and buffers, but not breakdowns or scrap, so real output will be lower still. The 10% default variation is an assumption where no time study applies. Ranked positional weight is a heuristic: fast and explainable, but not guaranteed optimal. The full set of assumptions is in [model.md](model.md).
+The capacity analysis is steady-state and deterministic. The simulation and OEE add cycle-time variation, buffers, breakdowns and scrap, but not rework. The 10% default variation is an assumption where no time study applies, and the breakdown and scrap figures are illustrative. Ranked positional weight is a heuristic: fast and explainable, but not guaranteed optimal. The full set of assumptions is in [model.md](model.md).
 
 ## About the tool
 
-TaktLens is a client-side React + TypeScript app built to make this kind of analysis fast and explainable. Every number has a _Show calculation_ trace. The engine is pure TypeScript with 112 unit tests, and 36 Playwright tests drive the real UI through the flows above. See the [README](../README.md) for how it's built.
+TaktLens is a client-side React + TypeScript app built to make this kind of analysis fast and explainable. Every number has a _Show calculation_ trace. The engine is pure TypeScript with 120 unit tests, and 38 Playwright tests drive the real UI through the flows above. See the [README](../README.md) for how it's built.

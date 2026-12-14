@@ -265,7 +265,11 @@ export function compareLines(baselineLine: LineConfig, scenarioLine: LineConfig)
 export function cloneLine(line: LineConfig): LineConfig {
   return {
     ...line,
-    stations: line.stations.map((s) => (s.timeStudy ? { ...s, timeStudy: structuredClone(s.timeStudy) } : { ...s })),
+    stations: line.stations.map((s) => ({
+      ...s,
+      ...(s.timeStudy ? { timeStudy: structuredClone(s.timeStudy) } : {}),
+      ...(s.reliability ? { reliability: { ...s.reliability } } : {}),
+    })),
     ...(line.elements ? { elements: line.elements.map((e) => ({ ...e, predecessors: [...e.predecessors] })) } : {}),
   };
 }

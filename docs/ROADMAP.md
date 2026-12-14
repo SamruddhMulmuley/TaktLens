@@ -12,11 +12,13 @@ TaktLens is built in batches. Each batch lands as its own commit or pull request
 | **5. Showcase**               | README GIF and screenshots, case study write-up, demo video script, LinkedIn post                                                                                                   | ✅ Done |
 | **6. Smoothness**             | Undo/redo instead of confirm dialogs, animated numbers and bars, no layout jumps, drag-and-drop work elements on the Yamazumi chart, keyboard shortcuts, first-visit tour           | ✅ Done |
 | **7. Variability and value**  | Monte Carlo shift simulation with cycle-time variation and finite buffers (blocking, starvation), cost and payback per scenario, live stopwatch for time studies                    | ✅ Done |
+| **8. Ready to publish**       | Layout for phones and narrow windows, printable one-page report, load performance, link preview card                                                                                | Next    |
+| **9. Losses and OEE**         | Breakdowns (MTBF/MTTR) and scrap in the simulation, OEE tab with availability × performance × quality and a loss waterfall, required ideal capacity at the current OEE              | ✅ Done |
 
 ## Later, if ever
 
-- Breakdowns (MTBF/MTTR) and scrap in the simulation
 - Mixed-product sequencing
-- Yield/scrap and OEE factors
+- Staffing plan: operators per shift and which stations each runs
+- Rework loops in the simulation
 - Multi-line workspaces
 - A backend. The project is deliberately client-only; data stays in the browser.

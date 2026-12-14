@@ -2,7 +2,7 @@ import { cloneLine } from './capacity';
 import { applyAssignment, rpwBalance, type WorkElement } from './balance';
 import { DEFAULT_ECONOMICS } from './economics';
 import type { TimeStudy } from './timestudy';
-import type { LineConfig, Scenario } from './types';
+import type { LineConfig, Scenario, Station } from './types';
 
 const reading = (value: number, note?: string, excluded = false) => ({ value, excluded, ...(note ? { note } : {}) });
 const studyOf = (observations: TimeStudy['observations'], patch: Partial<TimeStudy> = {}): TimeStudy => ({
@@ -98,11 +98,13 @@ export function demoLine(): LineConfig {
     cycleTimesIncludeAllowances: false,
     stations: [
       { id: 'st-prep', name: 'Prep', cycleTimeSec: 55, resources: 1 },
-      { id: 'st-load', name: 'Load', cycleTimeSec: 65, resources: 1 },
-      { id: 'st-assembly', name: 'Assembly', cycleTimeSec: 84, resources: 1 },
-      { id: 'st-inspection', name: 'Inspection', cycleTimeSec: 72, resources: 1 },
-      { id: 'st-pack', name: 'Pack', cycleTimeSec: 60, resources: 1 },
-    ].map((s) => {
+      { id: 'st-load', name: 'Load', cycleTimeSec: 65, resources: 1, reliability: { mtbfMin: 600, mttrMin: 6, scrapPct: 0 } },
+      // Clamp jams on the manual fixture; mis-seated O-rings found at the leak test.
+      { id: 'st-assembly', name: 'Assembly', cycleTimeSec: 84, resources: 1, reliability: { mtbfMin: 120, mttrMin: 15, scrapPct: 1.5 } },
+      { id: 'st-inspection', name: 'Inspection', cycleTimeSec: 72, resources: 1, reliability: { mtbfMin: 240, mttrMin: 10, scrapPct: 1 } },
+      // Label printer jams.
+      { id: 'st-pack', name: 'Pack', cycleTimeSec: 60, resources: 1, reliability: { mtbfMin: 240, mttrMin: 5, scrapPct: 0 } },
+    ].map((s): Station => {
       const study = demoStudies()[s.id];
       return study ? { ...s, timeStudy: study } : s;
     }),

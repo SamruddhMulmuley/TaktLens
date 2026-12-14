@@ -84,7 +84,23 @@ The capacity figures above are deterministic. The Simulation tab asks what happe
 - **Recursion.** For part n at station i: start = max(departure from station i−1, departure of part n−1 from station i); completion = start + cycle; departure = max(completion, departure of part n−B−1 from station i+1).
 - **Cycle times** are lognormal with mean = cycle time ÷ parallel resources and coefficient of variation CV. A station's CV comes from its time study while its cycle time still matches the study's standard time; otherwise a default applies (10% unless changed), and any station can be overridden.
 - **Steady state.** Each run warms the line up before measuring one shift of net production time, so the shift starts with work in progress. 500 runs are drawn from a seeded generator, so results repeat exactly until you ask for new random shifts.
-- **Outputs.** Units per shift (mean, P10–P90, histogram), the share of shifts that meet demand, average output for buffer sizes 0–8, and each station's time split into working, blocked (buffer full) and starved (no parts).
+- **Breakdowns.** A station with MTBF and MTTR fails after an exponential amount of running time (mean MTBF) and is repaired in an exponential time (mean MTTR). Failures happen only while it is working, so a blocked or starved station doesn't wear. Its inherent availability is MTBF ÷ (MTBF + MTTR).
+- **Scrap.** Each part a station finishes is scrapped with the station's scrap rate. A scrapped part leaves the line at once, so it never needs room downstream.
+- **Random streams.** Cycle times, breakdowns and scrap each draw from their own seeded stream. Adding a loss therefore leaves the cycle times unchanged, and runs with and without it compare like for like.
+- **Outputs.** Good units per shift (mean, P10–P90, histogram), the share of shifts that meet demand, average output for buffer sizes 0–8, and each station's time split into working, down (under repair), blocked (buffer full) and starved (no parts).
+
+## OEE
+
+OEE is predicted from the inputs rather than measured. The losses are added one at a time on the same random shifts:
+
+| Step                                                   | Output per shift | Factor                |
+| ------------------------------------------------------ | ---------------- | --------------------- |
+| Ideal: slowest station's rate over net production time | I                |                       |
+| + breakdowns                                           | X₁               | Availability = X₁ ÷ I |
+| + cycle-time variation, with blocking and starvation   | X₂               | Performance = X₂ ÷ X₁ |
+| + scrap                                                | G (good units)   | Quality = G ÷ X₂      |
+
+OEE = A × P × Q = G ÷ I. Because each factor is measured against the step before it, the three multiply to OEE exactly. Planned stops (breaks, changeovers) are outside net production time, so they are not counted as availability losses here. The ideal capacity needed to meet demand at this OEE is demand ÷ OEE.
 
 ## Cost and payback
 
@@ -97,7 +113,8 @@ The capacity figures above are deterministic. The Simulation tab asks what happe
 
 - One product moves through the stations in a fixed sequence.
 - Capacity figures assume steady flow: always enough upstream material, and no blocking, starvation, or buffer effects. The Simulation tab relaxes this.
-- Capacity figures use representative, deterministic cycle times. The simulation adds variation; neither models scrap, rework or breakdowns.
+- Capacity figures use representative, deterministic cycle times. The simulation and OEE add variation, breakdowns and scrap; neither models rework.
+- Breakdown and scrap data belong to a station, not to its work elements. When a rebalance moves work, the station keeps its own failure and scrap rates.
 - Every station works the same net production time.
 - Unplanned downtime and speed losses are not modeled, so real output will usually be lower.
 - Parallel resources are identical and can genuinely run at the same time. The work content, staffing and material have to support them.
@@ -118,4 +135,4 @@ The capacity figures above are deterministic. The Simulation tab asks what happe
 
 ## Out of scope for this model
 
-Mixed-product sequencing, breakdowns, scrap and rework. See [ROADMAP.md](ROADMAP.md).
+Mixed-product sequencing and rework loops. See [ROADMAP.md](ROADMAP.md).

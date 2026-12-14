@@ -1564,3 +1564,28 @@ kbd {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* OEE */
+.field.inline-field {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 8px;
+}
+.inline-field input[type='range'] {
+  width: 200px;
+  accent-color: var(--accent);
+}
+.oee-table .tag {
+  margin-left: 8px;
+}
+
+.check-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  padding-bottom: 6px;
+}

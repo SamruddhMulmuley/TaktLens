@@ -11,6 +11,7 @@ import { ScenariosView } from './ui/Scenarios';
 import { TimeStudyView } from './ui/TimeStudyView';
 import { BalancingView } from './ui/BalancingView';
 import { SimulationView } from './ui/SimulationView';
+import { OeeView } from './ui/OeeView';
 import { useFeedback } from './ui/feedback';
 import { UndoContext } from './ui/undo';
 import { AnimatedNumber } from './ui/motion';
@@ -18,7 +19,7 @@ import { ShortcutsDialog } from './ui/Shortcuts';
 import { KeyboardIcon, RedoIcon, UndoIcon } from './ui/icons';
 import { Tour, type TourStep } from './ui/Tour';
 
-type View = 'setup' | 'study' | 'balance' | 'analysis' | 'scenarios' | 'simulation';
+type View = 'setup' | 'study' | 'balance' | 'analysis' | 'scenarios' | 'simulation' | 'oee';
 
 const TOUR_KEY = 'taktlens.tour.v1';
 
@@ -63,6 +64,7 @@ const VIEWS: { id: View; label: string }[] = [
   { id: 'analysis', label: '4 · Capacity Analysis' },
   { id: 'scenarios', label: '5 · Scenario Comparison' },
   { id: 'simulation', label: '6 · Simulation' },
+  { id: 'oee', label: '7 · OEE' },
 ];
 
 export default function App() {
@@ -139,7 +141,7 @@ export default function App() {
       const t = e.target as HTMLElement;
       const typing = t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable;
       if (document.querySelector('[role=alertdialog], [role=dialog]')) return;
-      // Plain keys: 1–5 switch tabs, ? shows shortcuts. Never while typing.
+      // Plain keys: number keys switch tabs, ? shows shortcuts. Never while typing.
       if (!e.metaKey && !e.ctrlKey && !e.altKey && !typing) {
         const i = Number(e.key) - 1;
         if (Number.isInteger(i) && i >= 0 && i < VIEWS.length) {
@@ -343,6 +345,7 @@ export default function App() {
             {view === 'study' && <TimeStudyView key={resetCount} line={state.line} onLineChange={setLine} />}
             {view === 'balance' && <BalancingView key={resetCount} line={state.line} onLineChange={setLine} />}
             {view === 'simulation' && <SimulationView key={resetCount} line={state.line} scenarios={state.scenarios} />}
+            {view === 'oee' && <OeeView key={resetCount} line={state.line} onLineChange={setLine} />}
             {view === 'analysis' && (
               <AnalysisView
                 line={state.line}
@@ -380,7 +383,7 @@ export default function App() {
         {showShortcuts && <ShortcutsDialog onClose={closeShortcuts} />}
         {touring && view === 'analysis' && <Tour steps={TOUR_STEPS} onDone={endTour} />}
         <footer className="footer small muted">
-          Deterministic steady-state model · data stored only in this browser (localStorage) ·{' '}
+          Capacity: deterministic steady state · Simulation and OEE: Monte Carlo · data stored only in this browser (localStorage) ·{' '}
           <button className="link-btn" onClick={startTour}>
             Take the tour
           </button>

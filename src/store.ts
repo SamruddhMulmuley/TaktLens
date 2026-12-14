@@ -60,6 +60,9 @@ function sanitizeStation(s: Partial<Station>): Station {
     cycleTimeSec: num(s.cycleTimeSec),
     resources: num(s.resources ?? 1),
     ...(timeStudy ? { timeStudy } : {}),
+    ...(s.reliability && typeof s.reliability === 'object'
+      ? { reliability: { mtbfMin: num(s.reliability.mtbfMin), mttrMin: num(s.reliability.mttrMin), scrapPct: num(s.reliability.scrapPct) } }
+      : {}),
   };
 }
 

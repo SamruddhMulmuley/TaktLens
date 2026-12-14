@@ -91,7 +91,7 @@ describe('improvement path', () => {
 
 describe('share links', () => {
   const sc = demoScenarios('2026-01-01T00:00:00Z')[0];
-  // Share links carry capacity inputs only; time studies and work elements stay in the sender's browser.
+  // Share links carry capacity and loss inputs; time studies and work elements stay in the sender's browser.
   const strip = (l: LineConfig): LineConfig => ({
     name: l.name,
     shiftMinutes: l.shiftMinutes,
@@ -99,7 +99,13 @@ describe('share links', () => {
     otherPlannedMinutes: l.otherPlannedMinutes,
     demandUnits: l.demandUnits,
     cycleTimesIncludeAllowances: l.cycleTimesIncludeAllowances,
-    stations: l.stations.map((s) => ({ id: s.id, name: s.name, cycleTimeSec: s.cycleTimeSec, resources: s.resources })),
+    stations: l.stations.map((s) => ({
+      id: s.id,
+      name: s.name,
+      cycleTimeSec: s.cycleTimeSec,
+      resources: s.resources,
+      ...(s.reliability ? { reliability: s.reliability } : {}),
+    })),
   });
   const shared = { name: sc.name, processChange: sc.processChange, baseline: strip(sc.baseline), line: strip(sc.line) };
 
@@ -107,6 +113,12 @@ describe('share links', () => {
     const r = decodeScenario(encodeScenario({ ...shared, baseline: sc.baseline, line: sc.line }));
     expect(r.ok && r.scenario.line.stations.some((s) => s.timeStudy)).toBe(false);
     expect(r.ok && r.scenario.line.elements).toBeUndefined();
+  });
+
+  it('keeps breakdown and scrap data', () => {
+    const r = decodeScenario(encodeScenario(shared));
+    expect(r.ok && r.scenario.line.stations[2].reliability).toEqual({ mtbfMin: 120, mttrMin: 15, scrapPct: 1.5 });
+    expect(r.ok && r.scenario.line.stations[0].reliability).toBeUndefined();
   });
 
   it('round-trips a scenario, including non-ASCII text', () => {

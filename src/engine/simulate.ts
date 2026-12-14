@@ -9,11 +9,16 @@
  *   - Each cycle is drawn from a lognormal distribution with the station's cycle time as its mean
  *     and the station's coefficient of variation (CV). Parallel resources divide the time.
  *   - Each shift is measured in steady state: the line is warmed up first, so it starts with WIP.
+ *   - Optional losses per station: breakdowns (operating time between failures and repair time both
+ *     exponential, with means MTBF and MTTR) and scrap (each finished part is scrapped with
+ *     probability p; it leaves the line and frees the station without needing room downstream).
  *
- * Recursion, for part n at station i (D = departure, C = completion, S = start, t = cycle):
- *   S[i][n] = max(D[i−1][n], D[i][n−1])        arrival, and station free
- *   C[i][n] = S[i][n] + t
- *   D[i][n] = max(C[i][n], D[i+1][n−B−1])      wait for room downstream
+ * Recursion, for the k-th part station i works on (D = departure, C = completion, S = start):
+ *   S = max(arrival, D[i][k−1])                arrival = departure of that part from station i−1
+ *   C = S + cycle + any repairs during it
+ *   D = max(C, D[i+1][j−B−1])                  j = the part's place among station i's good parts
+ * Parts never overtake, so following each part down the line in order always finds the downstream
+ * departure it waits for already computed.
  */
 import { analyzeLine } from './capacity';
 import { analyzeTimeStudy } from './timestudy';
@@ -49,6 +54,12 @@ export interface SimStation {
   cv: number;
   /** Where the CV came from, for display. */
   cvSource: 'study' | 'default' | 'custom';
+  /** Mean operating time between failures, seconds (0 = never fails). */
+  mtbfSec: number;
+  /** Mean time to repair, seconds. */
+  mttrSec: number;
+  /** Probability that a finished part is scrapped. */
+  scrap: number;
 }
 
 export interface SimConfig {
@@ -65,7 +76,12 @@ export interface SimConfig {
  * The simulation inputs for a line. A station's CV comes from `overrides`, else from its time study
  * (the variation of the readings used, while the cycle time still matches the study), else `defaultCv`.
  */
-export function simStations(line: LineConfig, defaultCv: number, overrides: Record<string, number> = {}): SimStation[] {
+export function simStations(
+  line: LineConfig,
+  defaultCv: number,
+  overrides: Record<string, number> = {},
+  losses: { breakdowns: boolean; scrap: boolean } = { breakdowns: true, scrap: true },
+): SimStation[] {
   return line.stations.map((s) => {
     const res = Math.max(1, s.resources || 1);
     // A study describes the station's current method: use its variation only while the cycle time
@@ -75,78 +91,122 @@ export function simStations(line: LineConfig, defaultCv: number, overrides: Reco
     const studyCv = study?.valid && matches && study.n >= 2 && study.cv !== null ? study.cv : null;
     const custom = overrides[s.id];
     const cv = custom ?? studyCv ?? defaultCv;
+    const rel = s.reliability;
+    const fails = losses.breakdowns && rel !== undefined && rel.mtbfMin > 0 && rel.mttrMin > 0;
     return {
       id: s.id,
       name: s.name,
       meanSec: s.cycleTimeSec / res,
       cv,
       cvSource: custom !== undefined ? 'custom' : studyCv !== null ? 'study' : 'default',
+      mtbfSec: fails ? rel.mtbfMin * 60 : 0,
+      mttrSec: fails ? rel.mttrMin * 60 : 0,
+      scrap: losses.scrap && rel ? Math.min(Math.max(rel.scrapPct, 0), 99) / 100 : 0,
     };
   });
 }
 
 export interface StationTimeShares {
   busy: number;
+  /** Broken down, under repair. */
+  down: number;
   blocked: number;
   starved: number;
 }
 
 export interface ShiftResult {
+  /** Good units leaving the last station. */
   units: number;
-  /** Share of the shift each station spent working, blocked by a full buffer, or starved. */
+  /** Parts scrapped anywhere on the line. */
+  scrapped: number;
+  /** Share of the shift each station spent working, down, blocked by a full buffer, or starved. */
   shares: StationTimeShares[];
 }
 
-/** Simulate one shift in steady state. */
-export function simulateShift(stations: SimStation[], buffer: number, shiftSec: number, rand: () => number): ShiftResult {
+const expo = (mean: number, rand: () => number) => -mean * Math.log(1 - rand());
+
+/**
+ * Simulate one shift in steady state. Breakdowns and scrap draw from their own random streams, so
+ * adding a loss leaves the cycle times unchanged and runs with and without it compare like for like.
+ */
+export function simulateShift(
+  stations: SimStation[],
+  buffer: number,
+  shiftSec: number,
+  rand: () => number,
+  failRand: () => number = rand,
+  scrapRand: () => number = rand,
+): ShiftResult {
   const m = stations.length;
-  if (m === 0 || !(shiftSec > 0)) return { units: 0, shares: [] };
+  if (m === 0 || !(shiftSec > 0)) return { units: 0, scrapped: 0, shares: [] };
   const slowest = Math.max(...stations.map((s) => s.meanSec));
+  const longestRepair = Math.max(...stations.map((s) => s.mttrSec));
   // Warm-up long enough to fill the buffers; the 0.37 offset keeps the window from lining up with a
   // perfectly regular cycle, where a part landing exactly on the boundary would be counted inconsistently.
-  const warmup = slowest * (m * (buffer + 1) + 20.37);
+  const warmup = slowest * (m * (buffer + 1) + 20.37) + 3 * longestRepair;
   const end = warmup + shiftSec;
   const B = Math.max(0, Math.floor(buffer));
 
-  // D[i] holds departure times of all parts so far at station i.
-  const D: number[][] = stations.map(() => []);
+  // dep[i]: departure of every part station i has worked on; good[i]: departures of its good parts.
+  const dep: number[][] = stations.map(() => []);
+  const good: number[][] = stations.map(() => []);
+  // Operating time left until each station's next failure.
+  const ttf = stations.map((s) => (s.mtbfSec > 0 ? expo(s.mtbfSec, failRand) : Infinity));
   const busy = new Array(m).fill(0);
+  const down = new Array(m).fill(0);
   const blocked = new Array(m).fill(0);
   const clip = (a: number, b: number) => Math.max(0, Math.min(b, end) - Math.max(a, warmup));
   let units = 0;
+  let scrapped = 0;
 
-  for (let n = 0; ; n++) {
-    const C: number[] = [];
-    // Forward pass: start and completion times.
+  for (;;) {
+    // Follow one new part down the line until it leaves or is scrapped.
     for (let i = 0; i < m; i++) {
-      const arrive = i === 0 ? 0 : D[i - 1][n];
-      const free = n === 0 ? 0 : D[i][n - 1];
-      const start = Math.max(arrive, free);
-      const t = lognormal(stations[i].meanSec, stations[i].cv, rand);
-      C[i] = start + t;
-      busy[i] += clip(start, C[i]);
-      // Departure needs room downstream: part n−B−1 must have left station i+1.
-      let dep = C[i];
-      if (i < m - 1) {
-        const k = n - B - 1;
-        if (k >= 0) dep = Math.max(dep, D[i + 1][k]);
+      const st = stations[i];
+      const k = dep[i].length;
+      const arrive = i === 0 ? 0 : good[i - 1][good[i - 1].length - 1];
+      const start = Math.max(arrive, k === 0 ? 0 : dep[i][k - 1]);
+      let left = lognormal(st.meanSec, st.cv, rand);
+      let t = start;
+      while (ttf[i] < left) {
+        busy[i] += clip(t, t + ttf[i]);
+        t += ttf[i];
+        left -= ttf[i];
+        const repair = expo(st.mttrSec, failRand);
+        down[i] += clip(t, t + repair);
+        t += repair;
+        ttf[i] = expo(st.mtbfSec, failRand);
       }
-      D[i][n] = dep;
-      blocked[i] += clip(C[i], dep);
+      busy[i] += clip(t, t + left);
+      ttf[i] -= left;
+      const done = t + left;
+
+      if (st.scrap > 0 && scrapRand() < st.scrap) {
+        dep[i].push(done);
+        if (done > warmup && done <= end) scrapped++;
+        break;
+      }
+      // Leaving needs room downstream: the part B+1 ahead of this one must have left station i+1.
+      let out = done;
+      if (i < m - 1) {
+        const j = good[i].length - B - 1;
+        if (j >= 0) out = Math.max(out, dep[i + 1][j]);
+      }
+      blocked[i] += clip(done, out);
+      dep[i].push(out);
+      good[i].push(out);
+      if (i === m - 1 && out > warmup && out <= end) units++;
     }
-    // Station i's departure for part n depends on station i+1's departure for part n−B−1,
-    // which is already known, so one forward pass per part is enough.
-    const out = D[m - 1][n];
-    if (out > warmup && out <= end) units++;
-    if (D[0][n] > end) break;
+    if (dep[0][dep[0].length - 1] > end) break;
   }
 
   const shares = stations.map((_, i) => {
     const b = busy[i] / shiftSec;
+    const d = down[i] / shiftSec;
     const bl = blocked[i] / shiftSec;
-    return { busy: b, blocked: bl, starved: Math.max(0, 1 - b - bl) };
+    return { busy: b, down: d, blocked: bl, starved: Math.max(0, 1 - b - d - bl) };
   });
-  return { units, shares };
+  return { units, scrapped, shares };
 }
 
 export interface SimResult {
@@ -160,6 +220,8 @@ export interface SimResult {
   max: number;
   /** Share of shifts that meet demand. */
   pMeetDemand: number;
+  /** Average parts scrapped per shift. */
+  scrapped: number;
   /** Average share of time per station. */
   shares: StationTimeShares[];
   /** Deterministic capacity for comparison (no variation). */
@@ -177,14 +239,19 @@ const quantile = (sorted: number[], q: number) => {
 /** Run many independent shifts. */
 export function simulate(cfg: SimConfig): SimResult {
   const rand = rng(cfg.seed);
+  const failRand = rng(cfg.seed ^ 0x5bd1e995);
+  const scrapRand = rng(cfg.seed ^ 0x27d4eb2f);
   const units: number[] = [];
   const m = cfg.stations.length;
-  const acc: StationTimeShares[] = cfg.stations.map(() => ({ busy: 0, blocked: 0, starved: 0 }));
+  const acc: StationTimeShares[] = cfg.stations.map(() => ({ busy: 0, down: 0, blocked: 0, starved: 0 }));
+  let scrapped = 0;
   for (let r = 0; r < cfg.runs; r++) {
-    const res = simulateShift(cfg.stations, cfg.buffer, cfg.shiftSec, rand);
+    const res = simulateShift(cfg.stations, cfg.buffer, cfg.shiftSec, rand, failRand, scrapRand);
     units.push(res.units);
+    scrapped += res.scrapped;
     res.shares.forEach((s, i) => {
       acc[i].busy += s.busy;
+      acc[i].down += s.down;
       acc[i].blocked += s.blocked;
       acc[i].starved += s.starved;
     });
@@ -202,7 +269,8 @@ export function simulate(cfg: SimConfig): SimResult {
     min: sorted[0] ?? 0,
     max: sorted[sorted.length - 1] ?? 0,
     pMeetDemand: units.filter((u) => u >= cfg.demandUnits).length / runs,
-    shares: acc.map((a) => ({ busy: a.busy / runs, blocked: a.blocked / runs, starved: a.starved / runs })),
+    scrapped: scrapped / runs,
+    shares: acc.map((a) => ({ busy: a.busy / runs, down: a.down / runs, blocked: a.blocked / runs, starved: a.starved / runs })),
     deterministic: slowest > 0 ? Math.floor(cfg.shiftSec / slowest + 1e-9) : 0,
   };
 }
@@ -210,12 +278,19 @@ export function simulate(cfg: SimConfig): SimResult {
 /** Simulation inputs for a line with a given default CV and buffer. */
 export function simConfigFor(
   line: LineConfig,
-  opts: { defaultCv: number; buffer: number; runs: number; seed?: number; overrides?: Record<string, number> },
+  opts: {
+    defaultCv: number;
+    buffer: number;
+    runs: number;
+    seed?: number;
+    overrides?: Record<string, number>;
+    losses?: { breakdowns: boolean; scrap: boolean };
+  },
 ): SimConfig | null {
   const a = analyzeLine(line);
   if (!a.valid || line.stations.length === 0) return null;
   return {
-    stations: simStations(line, opts.defaultCv, opts.overrides),
+    stations: simStations(line, opts.defaultCv, opts.overrides, opts.losses),
     buffer: opts.buffer,
     shiftSec: a.netSeconds,
     demandUnits: line.demandUnits,
@@ -242,4 +317,75 @@ export function histogram(values: number[], maxBins = 24): { from: number; to: n
   for (let f = lo; f <= hi; f += width) bins.push({ from: f, to: f + width - 1, count: 0 });
   for (const v of values) bins[Math.min(bins.length - 1, Math.floor((v - lo) / width))].count++;
   return bins;
+}
+
+/** True when any station has breakdown or scrap data. */
+export function hasLossData(line: LineConfig): boolean {
+  return line.stations.some(
+    (s) => s.reliability && ((s.reliability.mtbfMin > 0 && s.reliability.mttrMin > 0) || s.reliability.scrapPct > 0),
+  );
+}
+
+export interface OeeBreakdown {
+  /** Ideal output: the slowest station's rate over net production time, with no losses. */
+  ideal: number;
+  /** After breakdowns (no variation, no scrap). */
+  afterAvailability: number;
+  /** After breakdowns and cycle-time variation, with blocking and starvation. */
+  afterPerformance: number;
+  /** Good units: after scrap too. */
+  good: number;
+  availability: number;
+  performance: number;
+  quality: number;
+  oee: number;
+  /** The full run (all losses), for the distribution and station states. */
+  full: SimResult;
+}
+
+/**
+ * OEE of the line from its inputs, by adding losses one at a time on the same random numbers:
+ *   Availability = output with breakdowns ÷ ideal
+ *   Performance  = output with breakdowns and variation ÷ output with breakdowns
+ *   Quality      = good output ÷ output with breakdowns and variation
+ * so OEE = A × P × Q = good ÷ ideal exactly. Ideal uses the slowest station, so OEE is the line's.
+ */
+export function oeeBreakdown(
+  line: LineConfig,
+  opts: { defaultCv: number; buffer: number; runs: number; seed?: number; overrides?: Record<string, number> },
+): OeeBreakdown | null {
+  const base = simConfigFor(line, opts);
+  if (!base) return null;
+  const run = (breakdowns: boolean, variation: boolean, scrap: boolean) => {
+    const stations = simStations(line, opts.defaultCv, opts.overrides, { breakdowns, scrap }).map((s) => (variation ? s : { ...s, cv: 0 }));
+    return simulate({ ...base, stations });
+  };
+  const ideal = simulate({
+    ...base,
+    stations: base.stations.map((s) => ({ ...s, cv: 0, mtbfSec: 0, mttrSec: 0, scrap: 0 })),
+    runs: 1,
+  }).deterministic;
+  const a = run(true, false, false).mean;
+  const p = run(true, true, false).mean;
+  const full = run(true, true, true);
+  const ratio = (x: number, y: number) => (y > 0 ? Math.min(1, x / y) : 0);
+  const availability = ratio(a, ideal);
+  const performance = ratio(p, a);
+  const quality = ratio(full.mean, p);
+  return {
+    ideal,
+    afterAvailability: a,
+    afterPerformance: p,
+    good: full.mean,
+    availability,
+    performance,
+    quality,
+    oee: availability * performance * quality,
+    full,
+  };
+}
+
+/** A station's inherent availability, MTBF ÷ (MTBF + MTTR). */
+export function inherentAvailability(mtbfMin: number, mttrMin: number): number {
+  return mtbfMin > 0 && mttrMin > 0 ? mtbfMin / (mtbfMin + mttrMin) : 1;
 }

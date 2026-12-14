@@ -54,6 +54,10 @@ test('screenshots', async ({ page }) => {
 
   await open(page, /Scenario Comparison/);
   await page.locator('.payback-panel').screenshot({ path: `${OUT}/payback.png` });
+
+  await open(page, /OEE/);
+  await page.waitForTimeout(400);
+  await shot(page, 'oee', '.sim-grid', -4);
 });
 
 test('hero gif: fix the bottleneck, watch it move', async ({ page }) => {

@@ -20,6 +20,17 @@ export interface Station {
   resources: number;
   /** Optional stopwatch time study backing the cycle time. */
   timeStudy?: TimeStudy;
+  /** Optional breakdown and scrap data, for simulation and OEE. */
+  reliability?: Reliability;
+}
+
+export interface Reliability {
+  /** Mean operating time between failures, minutes (0 = not tracked). */
+  mtbfMin: number;
+  /** Mean time to repair, minutes. */
+  mttrMin: number;
+  /** Share of parts scrapped at this station, %. */
+  scrapPct: number;
 }
 
 export interface LineConfig {

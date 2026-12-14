@@ -15,8 +15,8 @@ export interface SharedScenario {
 const VERSION = 1;
 export const SHARE_PARAM = 's';
 
-// Compact wire format keeps links short: stations as [id, name, cycle, resources].
-type WireStation = [string, string, number, number];
+// Compact wire format keeps links short: stations as [id, name, cycle, resources, [mtbf, mttr, scrap]?].
+type WireStation = [string, string, number, number] | [string, string, number, number, [number, number, number]];
 interface WireLine {
   n: string;
   sh: number;
@@ -41,7 +41,12 @@ const toWire = (l: LineConfig): WireLine => ({
   o: l.otherPlannedMinutes,
   d: l.demandUnits,
   a: l.cycleTimesIncludeAllowances ? 1 : 0,
-  st: l.stations.map((s) => [s.id, s.name, s.cycleTimeSec, s.resources]),
+  st: l.stations.map((s): WireStation => {
+    const r = s.reliability;
+    return r
+      ? [s.id, s.name, s.cycleTimeSec, s.resources, [r.mtbfMin, r.mttrMin, r.scrapPct]]
+      : [s.id, s.name, s.cycleTimeSec, s.resources];
+  }),
 });
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -54,7 +59,9 @@ function fromWire(w: unknown): LineConfig | null {
   const stations: Station[] = [];
   for (const s of x.st) {
     if (!Array.isArray(s) || !isStr(s[0]) || !isStr(s[1]) || !isNum(s[2]) || !isNum(s[3])) return null;
-    stations.push({ id: s[0], name: s[1], cycleTimeSec: s[2], resources: s[3] });
+    const r: unknown = s[4];
+    const reliability = Array.isArray(r) && r.length === 3 && r.every(isNum) ? { mtbfMin: r[0], mttrMin: r[1], scrapPct: r[2] } : undefined;
+    stations.push({ id: s[0], name: s[1], cycleTimeSec: s[2], resources: s[3], ...(reliability ? { reliability } : {}) });
   }
   return {
     name: x.n,

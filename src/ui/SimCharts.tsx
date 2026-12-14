@@ -35,7 +35,13 @@ export function OutputHistogram({ units, demand, deterministic }: { units: numbe
   const refLine = (v: number, label: string, cls: string, dy: number) => (
     <g pointerEvents="none">
       <line x1={x(v + 0.5)} x2={x(v + 0.5)} y1={M.top - 8} y2={M.top + plotH} className={cls} />
-      <text x={x(v + 0.5) + 4} y={M.top - 10 + dy} className="takt-label">
+      {/* Labels near the right edge sit to the left of their line so they aren't cut off. */}
+      <text
+        x={x(v + 0.5) > W - M.right - 110 ? x(v + 0.5) - 4 : x(v + 0.5) + 4}
+        y={M.top - 10 + dy}
+        textAnchor={x(v + 0.5) > W - M.right - 110 ? 'end' : 'start'}
+        className="takt-label"
+      >
         {label}
       </text>
     </g>
@@ -217,7 +223,7 @@ export function BufferChart({
   );
 }
 
-const STATE_FILL = { busy: 'var(--series-1)', blocked: 'var(--series-2)', starved: 'var(--series-3)' };
+const STATE_FILL = { busy: 'var(--series-1)', down: 'var(--critical)', blocked: 'var(--series-2)', starved: 'var(--series-3)' };
 
 /** Where each station's time goes: working, blocked by a full buffer downstream, or starved for parts. */
 export function StationStates({ stations, shares }: { stations: SimStation[]; shares: StationTimeShares[] }) {
@@ -233,6 +239,11 @@ export function StationStates({ stations, shares }: { stations: SimStation[]; sh
           <span className="legend-item">
             <span className="swatch" style={{ background: STATE_FILL.busy }} /> Working
           </span>
+          {shares.some((s) => s.down > 0) && (
+            <span className="legend-item">
+              <span className="swatch" style={{ background: STATE_FILL.down }} /> Down (breakdown)
+            </span>
+          )}
           <span className="legend-item">
             <span className="swatch" style={{ background: STATE_FILL.blocked }} /> Blocked (buffer full)
           </span>
@@ -241,7 +252,7 @@ export function StationStates({ stations, shares }: { stations: SimStation[]; sh
           </span>
         </span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Share of time each station spends working, blocked and starved">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Share of time each station spends working, down, blocked and starved">
         {stations.map((s, i) => {
           const sh = shares[i];
           if (!sh) return null;
@@ -249,6 +260,7 @@ export function StationStates({ stations, shares }: { stations: SimStation[]; sh
           const h = rowH - 8;
           const parts: { key: keyof typeof STATE_FILL; v: number }[] = [
             { key: 'busy', v: sh.busy },
+            { key: 'down', v: sh.down },
             { key: 'blocked', v: sh.blocked },
             { key: 'starved', v: sh.starved },
           ];
@@ -277,6 +289,140 @@ export function StationStates({ stations, shares }: { stations: SimStation[]; sh
           );
         })}
       </svg>
+    </figure>
+  );
+}
+
+/** Ideal output stepping down through the three OEE losses to good units, against demand. */
+export function LossWaterfall({
+  ideal,
+  afterAvailability,
+  afterPerformance,
+  good,
+  demand,
+}: {
+  ideal: number;
+  afterAvailability: number;
+  afterPerformance: number;
+  good: number;
+  demand: number;
+}) {
+  const [hover, setHover] = useState<{ x: number; y: number; i: number } | null>(null);
+  const ref = useRef<SVGSVGElement>(null);
+  const H = 290;
+  const M = { top: 34, right: 96, bottom: 56, left: 56 };
+  const plotW = W - M.left - M.right;
+  const plotH = H - M.top - M.bottom;
+  const top = Math.max(ideal, demand);
+  const step = niceStep(top, 5);
+  const yMax = Math.ceil((top * 1.08) / step) * step;
+  const y = (v: number) => M.top + plotH - (v / yMax) * plotH;
+  const ticks = Array.from({ length: Math.round(yMax / step) + 1 }, (_, i) => i * step);
+  const bars = [
+    { label: 'Ideal output', sub: 'slowest station, no losses', from: 0, to: ideal, kind: 'total' as const },
+    { label: 'Breakdowns', sub: 'availability', from: afterAvailability, to: ideal, kind: 'loss' as const },
+    { label: 'Variation', sub: 'performance', from: afterPerformance, to: afterAvailability, kind: 'loss' as const },
+    { label: 'Scrap', sub: 'quality', from: good, to: afterPerformance, kind: 'loss' as const },
+    { label: 'Good units', sub: 'per shift', from: 0, to: good, kind: 'total' as const },
+  ];
+  const slot = plotW / bars.length;
+  const bw = Math.min(84, slot * 0.56);
+  const cx = (i: number) => M.left + slot * (i + 0.5);
+  const lost = (b: (typeof bars)[number]) => Math.max(0, b.to - b.from);
+
+  return (
+    <figure className="chart">
+      <figcaption>
+        <span className="chart-title">Where the ideal output goes</span>
+        <span className="chart-legend">
+          <span className="legend-item">
+            <span className="swatch" style={{ background: 'var(--series-1)' }} /> Units per shift
+          </span>
+          <span className="legend-item">
+            <span className="swatch" style={{ background: 'var(--critical)' }} /> Lost
+          </span>
+          <span className="legend-item">
+            <span className="swatch-dash" /> Demand
+          </span>
+        </span>
+      </figcaption>
+      <div className="chart-wrap">
+        <svg
+          ref={ref}
+          viewBox={`0 0 ${W} ${H}`}
+          role="img"
+          aria-label={`Ideal ${n(ideal)} units per shift; breakdowns lose ${n(ideal - afterAvailability, 1)}, variation ${n(afterAvailability - afterPerformance, 1)}, scrap ${n(afterPerformance - good, 1)}; ${n(good, 1)} good units against demand ${demand}.`}
+        >
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} className="grid" />
+              <text x={M.left - 8} y={y(t)} className="axis-label" textAnchor="end" dominantBaseline="middle">
+                {n(t)}
+              </text>
+            </g>
+          ))}
+          <text x={14} y={M.top + plotH / 2} className="axis-title" transform={`rotate(-90 14 ${M.top + plotH / 2})`} textAnchor="middle">
+            Units per shift
+          </text>
+          {bars.map((b, i) => {
+            const y0 = y(b.to);
+            const h = Math.max(y(b.from) - y(b.to), b.kind === 'loss' ? 1.5 : 0);
+            return (
+              <g
+                key={b.label}
+                onMouseMove={(e) => {
+                  const box = ref.current!.getBoundingClientRect();
+                  setHover({ x: e.clientX - box.left, y: e.clientY - box.top, i });
+                }}
+                onMouseLeave={() => setHover(null)}
+              >
+                <rect x={cx(i) - slot / 2} y={M.top} width={slot} height={plotH} fill="transparent" />
+                <rect
+                  x={cx(i) - bw / 2}
+                  y={y0}
+                  width={bw}
+                  height={h}
+                  rx={b.kind === 'total' ? 4 : 2}
+                  style={{ fill: b.kind === 'total' ? 'var(--series-1)' : 'var(--critical)' }}
+                />
+                {i < bars.length - 1 && (
+                  <line
+                    x1={cx(i) + bw / 2}
+                    x2={cx(i + 1) - bw / 2}
+                    y1={y(b.kind === 'total' ? b.to : b.from)}
+                    y2={y(b.kind === 'total' ? b.to : b.from)}
+                    className="wf-connector"
+                  />
+                )}
+                <text x={cx(i)} y={y0 - 8} textAnchor="middle" className="mark-label">
+                  {b.kind === 'total' ? n(b.to, 0) : `−${n(lost(b), lost(b) < 10 ? 1 : 0)}`}
+                </text>
+                <text x={cx(i)} y={H - M.bottom + 18} textAnchor="middle" className="axis-label station-tick">
+                  {b.label}
+                </text>
+                <text x={cx(i)} y={H - M.bottom + 33} textAnchor="middle" className="axis-label">
+                  {b.sub}
+                </text>
+              </g>
+            );
+          })}
+          <line x1={M.left} x2={W - M.right} y1={y(demand)} y2={y(demand)} className="takt" pointerEvents="none" />
+          <text x={W - M.right + 6} y={y(demand)} className="takt-label" dominantBaseline="middle">
+            Demand {demand}
+          </text>
+          <line x1={M.left} x2={W - M.right} y1={y(0)} y2={y(0)} className="baseline-axis" />
+        </svg>
+        {hover && (
+          <div className="tooltip" style={{ left: hover.x + 12, top: hover.y - 10 }}>
+            <strong>{bars[hover.i].label}</strong>
+            <div>
+              {bars[hover.i].kind === 'total'
+                ? `${n(bars[hover.i].to, 1)} units per shift`
+                : `${n(lost(bars[hover.i]), 1)} units per shift lost (${pct(lost(bars[hover.i]) / Math.max(ideal, 1))} of ideal)`}
+            </div>
+          </div>
+        )}
+      </div>
     </figure>
   );
 }
